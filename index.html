@@ -829,11 +829,12 @@ $('shot').onclick = async () => {
   try {
     if (!window.html2canvas) await loadScript(H2C_JS);
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
-    const tb = el.querySelector('#hist table'), w = Math.max(el.scrollWidth, el.offsetWidth, tb ? tb.scrollWidth + 90 : 0), bg = cv('--bg'), title = v === 'ov' ? 'Tổng quan · ' + (mode === 'lk' ? 'Lũy kế' : 'Realtime') : 'Nhân viên · Tháng ' + ym.slice(5) + '/' + ym.slice(0, 4);
-    const canvas = await html2canvas(el, { scale: Math.min(2, window.devicePixelRatio || 1) * 1.5, backgroundColor: bg, useCORS: true, width: w, windowWidth: w, logging: false,
+    const tb = el.querySelector('#hist table, #mx table.m'), w = Math.max(el.scrollWidth, el.offsetWidth, tb ? tb.scrollWidth + (tb.closest('#mx') ? 34 : 90) : 0), bg = cv('--bg'), title = v === 'ov' ? 'Tổng quan · ' + (mode === 'lk' ? 'Lũy kế' : 'Realtime') : 'Nhân viên · Tháng ' + ym.slice(5) + '/' + ym.slice(0, 4);
+    const shoot = (w, rec, scale) => html2canvas(el, { scale, backgroundColor: bg, useCORS: true, width: w, windowWidth: w, logging: false,
       onclone: doc => {
         const c = doc.getElementById(el.id); c.style.width = w + 'px'; c.style.padding = '16px'; c.style.background = bg;
         c.querySelectorAll('.mx,.scroll').forEach(x => { x.style.maxHeight = 'none'; x.style.overflow = 'visible'; });
+        if (rec) { const t = c.querySelector('#hist table, #mx table.m'); if (t) { t.style.width = 'auto'; t.style.minWidth = '0'; rec.need = t.offsetWidth + (t.closest('#mx') ? 34 : 90); } }
         c.querySelectorAll('details').forEach(x => x.remove());
         const sv = c.querySelector('#chart svg'); if (sv && w > 1000) { const cw = Math.max(600, w - 32 - 340 - 12 - 40); sv.style.cssText = 'width:' + cw + 'px;height:' + Math.round(cw * 360 / 1000) + 'px;display:block'; }
         const stl = doc.createElement('style'); stl.textContent = '*,*::before,*::after{font-variant-numeric:normal!important;font-feature-settings:normal!important;letter-spacing:normal!important;animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}#' + el.id + '{opacity:1!important;transform:none!important}#' + el.id + ' *{opacity:1!important}.spin{display:none!important}.ed{line-height:1.5!important;height:auto!important;padding:4px 4px!important}.ed.big{line-height:1.6!important;min-height:42px}'; doc.head.appendChild(stl); c.style.opacity = '1'; c.style.animation = 'none';
@@ -841,9 +842,11 @@ $('shot').onclick = async () => {
         c.querySelectorAll('.ed').forEach((x, i) => { const o = orig[i], cs = o ? getComputedStyle(o) : null, sp = doc.createElement('span');
           sp.textContent = x.value || ''; sp.style.cssText = 'display:inline-block;font-weight:' + (cs ? cs.fontWeight : 700) + ';font-size:' + (cs ? cs.fontSize : '19px') + ';color:' + (cs ? cs.color : 'inherit') + ';line-height:1.35;text-align:' + (x.classList.contains('big') ? 'left' : 'right') + ';min-width:40px;font-variant-numeric:tabular-nums';
           x.parentNode.replaceChild(sp, x); });
-        const hd = doc.createElement('div'); hd.style.cssText = 'display:flex;justify-content:space-between;font:600 14px system-ui;margin:0 0 12px;color:' + cv('--text');
+        const hd = doc.createElement('div'); hd.style.cssText = 'display:flex;justify-content:space-between;font-weight:600;font-size:14px;font-family:' + getComputedStyle(document.body).fontFamily + ';margin:0 0 12px;color:' + cv('--text');
         hd.innerHTML = '<span>' + esc(title) + '</span><span style="color:' + cv('--mut') + ';font-weight:500">' + new Date().toLocaleString('vi-VN') + '</span>'; c.insertBefore(hd, c.firstChild);
       } });
+    const rec = {}; try { await shoot(Math.max(w, 1400), rec, 0.1); } catch (e) {}
+    const w2 = Math.max(w, el.offsetWidth, rec.need || 0), canvas = await shoot(w2, null, Math.max(0.8, Math.min(Math.min(2, window.devicePixelRatio || 1) * 1.5, Math.sqrt(12e6 / (w2 * Math.max(el.scrollHeight + 80, 600))))));
     const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); if (!blob) throw new Error('Không tạo được ảnh.');
     const name = 'thi-dua-' + (v === 'ov' ? 'tong-quan' : 'nhan-vien') + '-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.png';
     const file = new File([blob], name, { type: 'image/png' });
