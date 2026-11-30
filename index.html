@@ -630,6 +630,7 @@ function saveManual(key) {
     catch (e) { toast('Chưa lưu được số nhập tay lên trang tính (vẫn giữ trên thiết bị này): ' + (e.message || e)); }
   }, 400);
 }
+let OVD, NVD;
 const mkey = k => mode === 'rt' ? k + '-rt' : k; // Realtime và Lũy kế nhập tay riêng
 function effDt(s) {
   const m = MAN.dt[mkey(skey(s.store))] || {}, d = s.dt || {};
@@ -673,6 +674,7 @@ function renderOV() {
   const mb = MAN.dt[bkey] || {}, bd = list.length === 1 ? effDt(list[0].s) : null;
   const bDt = list.length === 1 ? bd.dt : (mb.dt != null ? mb.dt : (hasDt ? sumDt : null)), bTg = list.length === 1 ? bd.tg : (mb.target != null ? mb.target : (hasTg ? sumTg : null));
   const tp = bTg > 0 && bDt != null ? bDt / bTg : null, okAll = list.reduce((a, x) => a + okOf(x.s), 0);
+  OVD = { list, col3, lab3, rowsOf, infoOf, okOf, P, bDt, bTg, tp, okAll };
   let h = '<div class="banner"><h1>TỔNG QUAN' + (list.length === 1 ? ' · ' + esc(short(list[0].s.store)).toUpperCase() : ' CỤM') + '</h1>' +
     '<div class="bk"><small>% HT target ngày</small><span class="pill ' + tone(tp) + '">' + (tp == null ? '–' : Math.round(tp * 100) + '%') + '</span></div>' +
     '<div class="bk"><small>DTQĐ ✎</small>' + edIn(bkey, 'dt', bDt, list.length === 1 ? bd.mDt : mb.dt != null, list.length === 1 ? bd.sDt : (hasDt ? sumDt : null), true) + '</div>' +
@@ -771,6 +773,7 @@ function renderNV(keepPop) {
   $('leg').innerHTML = vis.map(n => '<span class="lg2' + (solo === n ? ' solo' : solo ? ' off' : '') + '" data-n="' + esc(n) + '"><i style="background:' + colorOf(n) + '"></i>' + esc(short(n)) + '</span>').join('') +
     (solo ? '<span class="lg2" data-n="__a">Hiện tất cả</span>' : '') + '<span class="lg2' + (showTotal ? ' solo' : '') + '" data-n="__t"><i style="background:#0f172a;border:1px solid #fff"></i>Tổng</span>';
   drawChart(D2, tots);
+  NVD = { vis, shown, D, D2, tots, rk, tot, info: VIEW.staff.info || 'Chưa có dữ liệu' };
   let h = '<table class="h"><thead><tr><th>Nhân viên</th>' + Array.from({ length: D2.nd }, (_, i) => '<th>' + (i + 1) + '</th>').join('') + '<th>Tổng</th></tr></thead><tbody>';
   D2.names.forEach((n, k) => { const t = D2.ser[k].reduce((a, v) => a + (v || 0), 0);
     h += '<tr><td>' + esc(short(n)) + '</td>' + D2.ser[k].map(v => '<td>' + (v == null ? '' : numCell(v)) + '</td>').join('') + '<td><b>' + nf(t) + '</b></td></tr>'; });
@@ -823,30 +826,155 @@ function drawChart(D, tots) {
 
 /* ---------- chụp màn hình tab hiện tại ---------- */
 function loadScript(src) { return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Không tải được ' + src)); document.head.appendChild(s); }); }
+/* ---------- chụp ảnh: tự vẽ bằng canvas, không phụ thuộc thu phóng hay thiết bị ---------- */
+const SFF = '"Helvetica Neue",Helvetica,Arial,"Segoe UI",Roboto,sans-serif';
+const C_GOOD = '#0f8a5f', C_AMB = '#b45309', C_BAD = '#d1301f';
+const TONE = { good: ['#d6f3e5', '#047857'], amb: ['#fdecc8', '#b45309'], bad: ['#fde2e2', '#b91c1c'], n: ['#e5e7eb', '#475569'] };
+function rrPath(g, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function T(g, s, x, y, sz, w, c, al) { g.font = (w || 400) + ' ' + sz + 'px ' + SFF; g.fillStyle = c; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.fillText(String(s), x, y + 0.5); }
+function tw(g, s, sz, w) { g.font = (w || 400) + ' ' + sz + 'px ' + SFF; return g.measureText(String(s)).width; }
+function wrapTxt(g, s, sz, w, maxW) {
+  g.font = (w || 400) + ' ' + sz + 'px ' + SFF; const out = []; let cur = '';
+  String(s).split(/\s+/).forEach(wd => { const t = cur ? cur + ' ' + wd : wd; if (cur && g.measureText(t).width > maxW) { out.push(cur); cur = wd; } else cur = t; });
+  if (cur) out.push(cur); return out.length ? out : [''];
+}
+function pill(g, txt, rx, cy, sz, bg, fg) { const w = tw(g, txt, sz, 700) + 18, h = sz + 10; rrPath(g, rx - w, cy - h / 2, w, h, h / 2); g.fillStyle = bg; g.fill(); T(g, txt, rx - w / 2, cy, sz, 700, fg, 'center'); return w; }
+const nTxt = (v, zd) => (v == null || (zd && v === 0)) ? null : (DEC ? fnum(v) : nf(Math.round(v) || 0));
+const nNeg = v => v != null && (DEC ? v : (Math.round(v) || 0)) < 0;
+const pColor = p => p < 0 ? C_BAD : p >= 1 ? C_GOOD : p >= 0.8 ? C_AMB : C_BAD;
+
+function drawOV(g, W, d) {
+  const { list, col3, lab3, rowsOf, infoOf, okOf, P } = d, n = list.length, sf = cv('--surface'), tx = cv('--text'), mu = cv('--mut'), ln = cv('--line'), hd = cv('--head'), X0 = 16;
+  let y = 16;
+  T(g, 'Tổng quan · ' + (mode === 'lk' ? 'Lũy kế' : 'Realtime'), X0, y + 8, 14, 600, tx); T(g, new Date().toLocaleString('vi-VN'), W - X0, y + 8, 14, 500, mu, 'right'); y += 32;
+  // dải tổng quan
+  const bh = 84, gr = g.createLinearGradient(X0, 0, W - X0, 0); gr.addColorStop(0, '#0b1635'); gr.addColorStop(1, '#33277a');
+  rrPath(g, X0, y, W - 2 * X0, bh, 18); g.fillStyle = gr; g.fill();
+  T(g, 'TỔNG QUAN' + (n === 1 ? ' · ' + short(list[0].s.store).toUpperCase() : ' CỤM'), X0 + 26, y + bh / 2, 24, 700, '#fff');
+  const ws = [130, 130, 140, 200]; let lx = W - X0 - 16 - ws.reduce((a, b) => a + b, 0);
+  const kp = [['% HT target ngày'], ['DTQĐ'], ['Target (QĐ)'], ['Ngành hàng ' + lab3 + ' ≥ 100%']];
+  kp.forEach((k, i) => {
+    T(g, k[0], lx, y + 27, 12, 400, 'rgba(255,255,255,.75)');
+    if (i === 0) { const t = d.tp == null ? '–' : Math.round(d.tp * 100) + '%', c = TONE[tone(d.tp)], w = tw(g, t, 16, 700) + 18; pill(g, t, lx + w, y + 58, 16, c[0], c[1]); }
+    else if (i === 3) { T(g, d.okAll, lx, y + 58, 26, 700, '#fff'); T(g, '/' + (P * n), lx + tw(g, d.okAll, 26, 700) + 2, y + 61, 15, 600, 'rgba(255,255,255,.7)'); }
+    else T(g, (i === 1 ? d.bDt : d.bTg) != null ? fnum(i === 1 ? d.bDt : d.bTg) : '–', lx, y + 58, 26, 700, '#fff');
+    lx += ws[i];
+  });
+  y += bh + 12;
+  // thẻ siêu thị
+  const gap = 12, cw = (W - 2 * X0 - gap * (n - 1)) / n, chh = 170;
+  list.forEach((x, j) => {
+    const cx = X0 + j * (cw + gap), c = PAL[x.i % PAL.length], e = effDt(x.s), p = e.tg > 0 && e.dt != null ? e.dt / e.tg : null, tn = tone(p);
+    g.save(); rrPath(g, cx, y, cw, chh, 14); g.fillStyle = sf; g.fill(); g.clip();
+    const hg = g.createLinearGradient(cx, 0, cx + cw, 0); hg.addColorStop(0, c[0]); hg.addColorStop(1, c[1]); g.fillStyle = hg; g.fillRect(cx, y, cw, 38); g.restore();
+    rrPath(g, cx + .5, y + .5, cw - 1, chh - 1, 14); g.strokeStyle = ln; g.lineWidth = 1; g.stroke();
+    T(g, short(x.s.store), cx + 14, y + 19, 14, 700, '#fff'); pill(g, p == null ? '–' : Math.round(p * 100) + '%', cx + cw - 12, y + 19, 13, TONE[tn][0], TONE[tn][1]);
+    const rx = cx + 14 + 36, ry = y + 38 + 48, rc = tn === 'good' ? '#10b981' : tn === 'amb' ? '#f59e0b' : '#ef4444';
+    g.lineWidth = 7; g.strokeStyle = ln; g.beginPath(); g.arc(rx, ry, 32, 0, Math.PI * 2); g.stroke();
+    if (p) { g.strokeStyle = rc; g.lineCap = 'round'; g.beginPath(); g.arc(rx, ry, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0, p))); g.stroke(); g.lineCap = 'butt'; }
+    T(g, p == null ? '–' : Math.round(p * 100) + '%', rx, ry, 15, 700, rc, 'center');
+    [['DTQĐ', e.dt != null ? fnum(e.dt) : '–'], ['Target (QĐ)', e.tg != null ? fnum(e.tg) : '–'], ['Ngành hàng đạt', okOf(x.s) + '/' + P]].forEach((kv, r) => {
+      const yy = y + 38 + 26 + r * 30; T(g, kv[0], rx + 52, yy, 13, 400, mu); T(g, kv[1], cx + cw - 14, yy, 17, 700, tx, 'right'); });
+    T(g, x.s.dt && x.s.dt.anh ? 'Ảnh Doanh thu cập nhật ' + x.s.dt.anh : 'Chưa có ảnh Doanh thu', cx + 14, y + chh - 14, 12, 400, mu);
+  });
+  y += chh + 14;
+  // bảng ngành hàng
+  const nmW = 330, colW = (W - 2 * X0 - nmW) / (3 * n), hH = 74, tw0 = W - 2 * X0, mx0 = X0, my0 = y;
+  const lines = VIEW.programs.map(p => wrapTxt(g, p, 14, 600, nmW - 62)), rh = lines.map(l => Math.max(38, l.length * 19 + 18)), total = hH + rh.reduce((a, b) => a + b, 0);
+  g.save(); rrPath(g, mx0, my0, tw0, total, 14); g.fillStyle = sf; g.fill(); g.clip();
+  g.fillStyle = hd; g.fillRect(mx0, my0, nmW, hH); T(g, 'Ngành hàng', mx0 + 16, my0 + hH / 2, 14, 700, '#fff');
+  { const lw = tw(g, 'Ngành hàng', 14, 700), bw = tw(g, P, 12, 700) + 16; rrPath(g, mx0 + 16 + lw + 10, my0 + hH / 2 - 10, bw, 20, 10); g.fillStyle = 'rgba(255,255,255,.2)'; g.fill(); T(g, P, mx0 + 16 + lw + 10 + bw / 2, my0 + hH / 2, 12, 700, '#fff', 'center'); }
+  list.forEach((x, j) => {
+    const sx = mx0 + nmW + j * 3 * colW, c = PAL[x.i % PAL.length], ok = okOf(x.s), nm = short(x.s.store), nw = tw(g, nm, 14, 700), ot = ok + '/' + P, ow = tw(g, ot, 12, 700) + 16, st = sx + 1.5 * colW - (nw + 8 + ow) / 2;
+    const hg = g.createLinearGradient(sx, 0, sx + 3 * colW, 0); hg.addColorStop(0, c[0]); hg.addColorStop(1, c[1]); g.fillStyle = hg; g.fillRect(sx, my0, 3 * colW, 44);
+    T(g, nm, st, my0 + 22, 14, 700, '#fff'); rrPath(g, st + nw + 8, my0 + 12, ow, 20, 10); g.fillStyle = ok ? '#16a34a' : 'rgba(255,255,255,.25)'; g.fill(); T(g, ot, st + nw + 8 + ow / 2, my0 + 22, 12, 700, '#fff', 'center');
+    g.fillStyle = cv('--surface2'); g.fillRect(sx, my0 + 44, 3 * colW, 30);
+    ['Doanh thu', 'Target', lab3].forEach((lb, k) => T(g, lb, sx + (k + .5) * colW, my0 + 59, 12, 700, mu, 'center'));
+  });
+  g.fillStyle = ln; g.fillRect(mx0 + nmW, my0 + hH - 1, tw0 - nmW, 1);
+  let ry = my0 + hH;
+  VIEW.programs.forEach((pn, k) => {
+    const h = rh[k];
+    list.forEach((x, j) => { if (j % 2) { g.fillStyle = 'rgba(100,116,150,.07)'; g.fillRect(mx0 + nmW + j * 3 * colW, ry, 3 * colW, h); } });
+    g.fillStyle = ln; g.fillRect(mx0, ry + h - 1, tw0, 1);
+    g.lineWidth = 1; g.strokeStyle = mu; g.beginPath(); g.arc(mx0 + 26, ry + h / 2, 10, 0, Math.PI * 2); g.stroke(); T(g, k + 1, mx0 + 26, ry + h / 2, 11, 600, mu, 'center');
+    lines[k].forEach((l, li) => T(g, l, mx0 + 46, ry + h / 2 + (li - (lines[k].length - 1) / 2) * 19, 14, 600, tx));
+    list.forEach((x, j) => {
+      const r = rowsOf(x.s)[k] || [], sx = mx0 + nmW + j * 3 * colW;
+      [[r[1], true], [r[2], false]].forEach((a, c) => { const t = nTxt(a[0], a[1]), cxm = sx + (c + .5) * colW; if (t == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, t, cxm, ry + h / 2, 14, nNeg(a[0]) ? 700 : 500, nNeg(a[0]) ? C_BAD : tx, 'center'); });
+      const p = r[col3], cxm = sx + 2.5 * colW; if (p == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, Math.round(p * 100) + '%', cxm, ry + h / 2, 14, 700, pColor(p), 'center');
+    });
+    ry += h;
+  });
+  list.forEach((x, j) => { g.fillStyle = PAL[x.i % PAL.length][1]; g.fillRect(mx0 + nmW + j * 3 * colW - 1, my0, 2, total); });
+  g.restore(); rrPath(g, mx0 + .5, my0 + .5, tw0 - 1, total - 1, 14); g.strokeStyle = ln; g.lineWidth = 1; g.stroke();
+  y = my0 + total + 12;
+  wrapTxt(g, list.map(x => short(x.s.store) + ': ' + (infoOf(x.s) || 'chưa có dữ liệu')).join(' · '), 12, 400, W - 2 * X0).forEach(l => { T(g, l, X0, y + 8, 12, 400, mu); y += 18; });
+  return y + 14;
+}
+
+function svgToImg(svg) {
+  return new Promise(ok => {
+    if (!svg) return ok(null);
+    const c = svg.cloneNode(true), vb = svg.viewBox.baseVal; c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('font-family', SFF); c.removeAttribute('id');
+    c.setAttribute('width', vb.width * 2); c.setAttribute('height', vb.height * 2);
+    const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null);
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
+  });
+}
+
+function drawNV(g, W, d, img) {
+  const { vis, D2, rk, tot, info } = d, sf = cv('--surface'), tx = cv('--text'), mu = cv('--mut'), ln = cv('--line'), hd = cv('--head'), X0 = 16;
+  let y = 16;
+  T(g, 'Nhân viên · Tháng ' + ym.slice(5) + '/' + ym.slice(0, 4), X0, y + 8, 14, 600, tx); T(g, new Date().toLocaleString('vi-VN'), W - X0, y + 8, 14, 500, mu, 'right'); y += 32;
+  const rw = 340, cw = W - 2 * X0 - rw - 12, card = (x, yy, w, h) => { rrPath(g, x, yy, w, h, 14); g.fillStyle = sf; g.fill(); rrPath(g, x + .5, yy + .5, w - 1, h - 1, 14); g.strokeStyle = ln; g.lineWidth = 1; g.stroke(); };
+  // chú thích (vẽ thử để biết chiều cao)
+  const chips = vis.map(n => ({ k: n, t: short(n), c: colorOf(n) })).concat([{ k: '__t', t: 'Tổng', c: '#0f172a' }]);
+  const lay = []; let lx = 0, ly = 0, maxw = cw - 36;
+  chips.forEach(ch => { const w = tw(g, ch.t, 13, 500) + 34; if (lx + w > maxw && lx) { lx = 0; ly += 32; } lay.push([ch, lx, ly, w]); lx += w + 8; });
+  const legH = ly + 28, imgW = cw - 28, imgH = imgW * 360 / 1000, ch = 18 + 24 + 14 + legH + 10 + imgH + 14;
+  // xếp hạng
+  const rowH = 38, rkH = 22 + 24 + 20 + rk.length * rowH + 16, hh = Math.max(ch, rkH);
+  card(X0, y, cw, hh); card(X0 + cw + 12, y, rw, hh);
+  T(g, 'Doanh thu QĐ từng nhân viên theo ngày', X0 + 18, y + 26, 15, 700, tx);
+  lay.forEach(a => { const [c, x0, y0, w] = a, bx = X0 + 18 + x0, by = y + 52 + y0, on = solo === c.k || (c.k === '__t' && showTotal); g.globalAlpha = solo && !on && c.k !== '__t' ? .45 : 1;
+    rrPath(g, bx, by, w, 26, 8); g.fillStyle = on ? tx : sf; g.fill(); g.strokeStyle = ln; g.lineWidth = 1; g.stroke();
+    g.beginPath(); g.arc(bx + 13, by + 13, 5, 0, Math.PI * 2); g.fillStyle = c.c; g.fill(); T(g, c.t, bx + 24, by + 13, 13, 500, on ? sf : tx); g.globalAlpha = 1; });
+  if (img) g.drawImage(img, X0 + 14, y + 52 + legH + 10, imgW, imgH); else T(g, 'Chưa có lịch sử trong tháng này / bộ lọc này.', X0 + 18, y + 120, 14, 400, mu);
+  const rx = X0 + cw + 12;
+  T(g, 'Hiện tại', rx + 18, y + 26, 15, 700, tx); T(g, (info || '') + ' · Tổng ' + nf(tot), rx + 18, y + 48, 12, 400, mu);
+  const mxv = Math.max(1, ...rk.map(r => Math.abs(r.v || 0)));
+  rk.forEach((r, i) => { const yy = y + 76 + i * rowH; T(g, i + 1, rx + 18, yy, 12, 500, mu); T(g, r.n, rx + 40, yy, 14, 500, tx);
+    const t = r.v == null ? null : nTxt(r.v); if (t == null) T(g, '-', rx + rw - 18, yy, 14, 400, mu, 'right'); else T(g, t, rx + rw - 18, yy, 14, 700, nNeg(r.v) ? C_BAD : tx, 'right');
+    rrPath(g, rx + 40, yy + 13, rw - 58, 5, 2.5); g.fillStyle = ln; g.fill(); const bw = Math.max(0, (r.v || 0) / mxv) * (rw - 58); if (bw > 1) { rrPath(g, rx + 40, yy + 13, bw, 5, 2.5); g.fillStyle = '#6366f1'; g.fill(); } });
+  y += hh + 12;
+  // bảng theo ngày
+  const nd = D2.nd, nmW = 120, totW = 84, tcw = (W - 2 * X0 - 28 - nmW - totW) / nd, rows = D2.names.length + 1, th = 30 + 22 + 28 + rows * 30 + 14;
+  card(X0, y, W - 2 * X0, th); T(g, 'Bảng theo ngày', X0 + 18, y + 26, 15, 700, tx);
+  const tx0 = X0 + 14, ty0 = y + 46; g.fillStyle = hd; g.fillRect(tx0, ty0, W - 2 * X0 - 28, 28);
+  T(g, 'Nhân viên', tx0 + 10, ty0 + 14, 12, 700, '#fff'); for (let i = 0; i < nd; i++) T(g, i + 1, tx0 + nmW + (i + .5) * tcw, ty0 + 14, 12, 700, '#fff', 'center'); T(g, 'Tổng', tx0 + nmW + nd * tcw + totW / 2, ty0 + 14, 12, 700, '#fff', 'center');
+  const t2 = new Array(nd).fill(null);
+  D2.names.forEach((nm, k) => { const yy = ty0 + 28 + k * 30; g.fillStyle = ln; g.fillRect(tx0, yy + 29, W - 2 * X0 - 28, 1); T(g, short(nm), tx0 + 10, yy + 15, 13, 600, tx);
+    let st = 0; D2.ser[k].forEach((v, i) => { if (v == null) return; st += v; t2[i] = (t2[i] || 0) + v; const t = nTxt(v); T(g, t == null ? '-' : t, tx0 + nmW + (i + .5) * tcw, yy + 15, 12, nNeg(v) ? 700 : 500, nNeg(v) ? C_BAD : tx, 'center'); });
+    T(g, nf(st), tx0 + nmW + nd * tcw + totW / 2, yy + 15, 13, 700, tx, 'center'); });
+  const yy = ty0 + 28 + D2.names.length * 30; g.fillStyle = cv('--surface2'); g.fillRect(tx0, yy, W - 2 * X0 - 28, 30); T(g, 'Tổng ngày', tx0 + 10, yy + 15, 13, 700, tx);
+  t2.forEach((v, i) => { if (v != null) T(g, nf(v), tx0 + nmW + (i + .5) * tcw, yy + 15, 12, 700, tx, 'center'); }); T(g, nf(t2.reduce((a, v) => a + (v || 0), 0)), tx0 + nmW + nd * tcw + totW / 2, yy + 15, 13, 700, tx, 'center');
+  return y + th + 14;
+}
+
 $('shot').onclick = async () => {
-  const btn = $('shot'), v = curView(), el = $(v === 'ov' ? 'v-ov' : 'v-nv'), old = btn.innerHTML;
+  const btn = $('shot'), v = curView(), old = btn.innerHTML;
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
   try {
-    if (!window.html2canvas) await loadScript(H2C_JS);
+    if (!VIEW) throw new Error('Chưa có dữ liệu để chụp. Hãy kết nối trang tính.');
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
-    const tb = el.querySelector('#hist table, #mx table.m'), w = Math.max(el.scrollWidth, el.offsetWidth, tb ? tb.scrollWidth + (tb.closest('#mx') ? 34 : 90) : 0), bg = cv('--bg'), title = v === 'ov' ? 'Tổng quan · ' + (mode === 'lk' ? 'Lũy kế' : 'Realtime') : 'Nhân viên · Tháng ' + ym.slice(5) + '/' + ym.slice(0, 4);
-    const shoot = (w, rec, scale) => html2canvas(el, { scale, backgroundColor: bg, useCORS: true, width: w, windowWidth: w, logging: false,
-      onclone: doc => {
-        const c = doc.getElementById(el.id); c.style.width = w + 'px'; c.style.padding = '16px'; c.style.background = bg;
-        c.querySelectorAll('.mx,.scroll').forEach(x => { x.style.maxHeight = 'none'; x.style.overflow = 'visible'; });
-        if (rec) { const t = c.querySelector('#hist table, #mx table.m'); if (t) { t.style.width = 'auto'; t.style.minWidth = '0'; rec.need = t.offsetWidth + (t.closest('#mx') ? 34 : 90); } }
-        c.querySelectorAll('details').forEach(x => x.remove());
-        const sv = c.querySelector('#chart svg'); if (sv && w > 1000) { const cw = Math.max(600, w - 32 - 340 - 12 - 40); sv.style.cssText = 'width:' + cw + 'px;height:' + Math.round(cw * 360 / 1000) + 'px;display:block'; }
-        const stl = doc.createElement('style'); stl.textContent = '*,*::before,*::after{font-variant-numeric:normal!important;font-feature-settings:normal!important;letter-spacing:normal!important;animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}#' + el.id + '{opacity:1!important;transform:none!important}#' + el.id + ' *{opacity:1!important}.spin{display:none!important}.ed{line-height:1.5!important;height:auto!important;padding:4px 4px!important}.ed.big{line-height:1.6!important;min-height:42px}'; doc.head.appendChild(stl); c.style.opacity = '1'; c.style.animation = 'none';
-        const orig = el.querySelectorAll('.ed');
-        c.querySelectorAll('.ed').forEach((x, i) => { const o = orig[i], cs = o ? getComputedStyle(o) : null, sp = doc.createElement('span');
-          sp.textContent = x.value || ''; sp.style.cssText = 'display:inline-block;font-weight:' + (cs ? cs.fontWeight : 700) + ';font-size:' + (cs ? cs.fontSize : '19px') + ';color:' + (cs ? cs.color : 'inherit') + ';line-height:1.35;text-align:' + (x.classList.contains('big') ? 'left' : 'right') + ';min-width:40px;font-variant-numeric:tabular-nums';
-          x.parentNode.replaceChild(sp, x); });
-        const hd = doc.createElement('div'); hd.style.cssText = 'display:flex;justify-content:space-between;font-weight:600;font-size:14px;font-family:' + getComputedStyle(document.body).fontFamily + ';margin:0 0 12px;color:' + cv('--text');
-        hd.innerHTML = '<span>' + esc(title) + '</span><span style="color:' + cv('--mut') + ';font-weight:500">' + new Date().toLocaleString('vi-VN') + '</span>'; c.insertBefore(hd, c.firstChild);
-      } });
-    const rec = {}; try { await shoot(Math.max(w, 1400), rec, 0.1); } catch (e) {}
-    const w2 = Math.max(w, el.offsetWidth, rec.need || 0), canvas = await shoot(w2, null, Math.max(0.8, Math.min(Math.min(2, window.devicePixelRatio || 1) * 1.5, Math.sqrt(12e6 / (w2 * Math.max(el.scrollHeight + 80, 600))))));
+    const title = v === 'ov' ? 'Tổng quan · ' + (mode === 'lk' ? 'Lũy kế' : 'Realtime') : 'Nhân viên · Tháng ' + ym.slice(5) + '/' + ym.slice(0, 4);
+    let W, draw;
+    if (v === 'ov') { renderOV(); const d = OVD; W = Math.max(760, 32 + 330 + 300 * d.list.length); draw = (g, w) => drawOV(g, w, d); }
+    else { renderNV(); const d = NVD, im = await svgToImg($('svg')); W = Math.max(1200, 32 + 28 + 120 + 84 + d.D2.nd * 46); draw = (g, w) => drawNV(g, w, d, im); }
+    const H = Math.ceil(draw(document.createElement('canvas').getContext('2d'), W)), S = Math.max(1, Math.min(2, Math.sqrt(14e6 / (W * H))));
+    const canvas = document.createElement('canvas'); canvas.width = Math.round(W * S); canvas.height = Math.round(H * S);
+    const g = canvas.getContext('2d'); g.scale(S, S); g.fillStyle = cv('--bg'); g.fillRect(0, 0, W, H); draw(g, W);
     const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); if (!blob) throw new Error('Không tạo được ảnh.');
     const name = 'thi-dua-' + (v === 'ov' ? 'tong-quan' : 'nhan-vien') + '-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.png';
     const file = new File([blob], name, { type: 'image/png' });
