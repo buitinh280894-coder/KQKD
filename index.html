@@ -630,8 +630,9 @@ function saveManual(key) {
     catch (e) { toast('Chưa lưu được số nhập tay lên trang tính (vẫn giữ trên thiết bị này): ' + (e.message || e)); }
   }, 400);
 }
+const mkey = k => mode === 'rt' ? k + '-rt' : k; // Realtime và Lũy kế nhập tay riêng
 function effDt(s) {
-  const m = MAN.dt[skey(s.store)] || {}, d = s.dt || {};
+  const m = MAN.dt[mkey(skey(s.store))] || {}, d = s.dt || {};
   return { dt: m.dt != null ? m.dt : d.doanhThu, tg: m.target != null ? m.target : d.target, mDt: m.dt != null, mTg: m.target != null, sDt: d.doanhThu, sTg: d.target };
 }
 const edIn = (key, f, val, man, sheetVal, big) => '<span class="edw' + (man ? ' man' : '') + '"><input class="ed' + (big ? ' big' : '') + '" data-k="' + esc(key) + '" data-f="' + f + '" inputmode="decimal" autocomplete="off" value="' + esc(val == null ? '' : fnum(val)) + '" placeholder="' + (sheetVal != null ? esc(fnum(sheetVal)) : '–') + '" title="' + (man ? 'Số nhập tay. Xóa trống để dùng số từ ảnh.' : 'Bấm để nhập tay. Số nhập tay được lưu lại, không đổi khi tải lại trang.') + '"></span>';
@@ -649,7 +650,7 @@ document.addEventListener('change', e => {
 /* ---------- Tổng quan ---------- */
 const PAL = [['#3a5a8c', '#2d4670'], ['#5e4b82', '#493a68'], ['#3f6e58', '#325a47'], ['#8a5d2b', '#6f4a21'], ['#2b6f7a', '#225a63'], ['#7a2b52', '#612242']];
 const tone = p => p == null ? 'n' : p >= 1 ? 'good' : p >= 0.8 ? 'amb' : 'bad';
-const numCell = v => { if (v == null) return '<span class="dash">-</span>'; const w = DEC ? v : (Math.round(v) || 0); const t = DEC ? fnum(v) : nf(w); return w < 0 ? '<span class="neg">' + t + '</span>' : t; };
+const numCell = (v, zeroDash) => { if (v == null || (zeroDash && v === 0)) return '<span class="dash">-</span>'; const w = DEC ? v : (Math.round(v) || 0); const t = DEC ? fnum(v) : nf(w); return w < 0 ? '<span class="neg">' + t + '</span>' : t; };
 const pctCell = p => p == null ? '<span class="dash">-</span>' : '<span class="' + (p < 0 ? 'neg' : p >= 1 ? 'good' : p >= 0.8 ? 'amb' : 'warn') + '" title="' + (p * 100).toFixed(1) + '%">' + Math.round(p * 100) + '%</span>';
 function ring(p) {
   const r = 32, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, p || 0));
@@ -666,7 +667,7 @@ function renderOV() {
   const okOf = s => rowsOf(s).filter(r => r[col3] != null && r[col3] >= 1).length;
   const P = VIEW.programs.length;
   // banner: nhập tay theo siêu thị đang chọn, hoặc "all" cho cả cụm
-  const bkey = list.length === 1 ? skey(list[0].s.store) : 'all';
+  const bkey = mkey(list.length === 1 ? skey(list[0].s.store) : 'all');
   let sumDt = 0, sumTg = 0, hasDt = false, hasTg = false;
   list.forEach(x => { const e = effDt(x.s); if (e.dt != null) { sumDt += e.dt; hasDt = true; } if (e.tg != null) { sumTg += e.tg; hasTg = true; } });
   const mb = MAN.dt[bkey] || {}, bd = list.length === 1 ? effDt(list[0].s) : null;
@@ -677,7 +678,7 @@ function renderOV() {
     '<div class="bk"><small>DTQĐ ✎</small>' + edIn(bkey, 'dt', bDt, list.length === 1 ? bd.mDt : mb.dt != null, list.length === 1 ? bd.sDt : (hasDt ? sumDt : null), true) + '</div>' +
     '<div class="bk"><small>Target (QĐ) ✎</small>' + edIn(bkey, 'target', bTg, list.length === 1 ? bd.mTg : mb.target != null, list.length === 1 ? bd.sTg : (hasTg ? sumTg : null), true) + '</div>' +
     '<div class="bk"><small>Ngành hàng ' + lab3 + ' ≥ 100%</small><b>' + okAll + '<span style="font-size:15px;opacity:.7">/' + (P * list.length) + '</span></b></div></div>';
-  h += '<div class="scards">' + list.map(x => { const e = effDt(x.s), c = PAL[x.i % PAL.length], k = skey(x.s.store);
+  h += '<div class="scards">' + list.map(x => { const e = effDt(x.s), c = PAL[x.i % PAL.length], k = mkey(skey(x.s.store));
     const p = e.tg > 0 && e.dt != null ? e.dt / e.tg : null;
     return '<div class="sc"><div class="h" style="background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')"><span class="grow">' + esc(short(x.s.store)) + '</span><span class="pill ' + tone(p) + '">' + (p == null ? '–' : Math.round(p * 100) + '%') + '</span></div>' +
       '<div class="b">' + ring(p) + '<div class="kv"><div><small>DTQĐ ✎</small>' + edIn(k, 'dt', e.dt, e.mDt, e.sDt) + '</div><div><small>Target (QĐ) ✎</small>' + edIn(k, 'target', e.tg, e.mTg, e.sTg) + '</div><div><small>Ngành hàng đạt</small><b>' + okOf(x.s) + '/' + P + '</b></div></div></div>' +
@@ -688,7 +689,7 @@ function renderOV() {
     '<tr class="r2">' + list.map((x, j) => { const g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"'; return '<th class="sep' + g + '"' + st + '>Doanh thu</th><th class="' + g.trim() + '">Target</th><th class="' + g.trim() + '">' + lab3 + '</th>'; }).join('') + '</tr></thead><tbody>';
   VIEW.programs.forEach((p, k) => {
     h += '<tr><td class="nm"><i>' + (k + 1) + '</i>' + esc(p) + '</td>' + list.map((x, j) => { const r = rowsOf(x.s)[k] || [], g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"';
-      return '<td class="sep' + g + '"' + st + '>' + numCell(r[1]) + '</td><td class="' + g.trim() + '">' + numCell(r[2]) + '</td><td class="' + g.trim() + '">' + pctCell(r[col3]) + '</td>'; }).join('') + '</tr>';
+      return '<td class="sep' + g + '"' + st + '>' + numCell(r[1], true) + '</td><td class="' + g.trim() + '">' + numCell(r[2]) + '</td><td class="' + g.trim() + '">' + pctCell(r[col3]) + '</td>'; }).join('') + '</tr>';
   });
   h += '</tbody></table></div><div class="mut" style="font-size:12px;margin-top:8px">' + list.map(x => esc(short(x.s.store)) + ': ' + (esc(infoOf(x.s)) || 'chưa có dữ liệu')).join(' · ') + '</div>';
   const act = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('ed');
