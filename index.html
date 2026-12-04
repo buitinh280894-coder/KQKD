@@ -34,6 +34,9 @@ aside.side{background:linear-gradient(180deg,var(--side),var(--side2));color:#db
 #cpp button{border:0;border-radius:9px;padding:8px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer;background:#4f46e5;color:#fff}
 #cpp button.g{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
 @media(max-width:760px){#cpb{bottom:78px}#cpp{bottom:120px}}
+.rvt{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.rvt th{text-align:left;color:var(--mut);font-weight:600;padding:4px 6px;font-size:12px}.rvt td{padding:4px 6px;border-top:1px solid var(--line);vertical-align:middle}
+.rvt input{width:84px;margin:0;padding:5px 7px;text-align:right}.rvt tr.w td{background:var(--ambbg)}.rvt .nt{font-size:11.5px;color:#d97706}.rvt td:first-child{max-width:190px}
+.nog{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--mut);margin:10px 2px 0;cursor:pointer}.nog input,.modal .nog input{width:auto;margin:2px 0 0;flex:none}.modal label.nog{display:flex;font-weight:500}
 .brand b{display:block;font-size:11.5px;letter-spacing:.01em;color:#fff;line-height:1.15}
 .nav{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:11px 12px;border-radius:12px;color:#c5d0ee;font-weight:600;position:relative}
 .nav:hover{background:rgba(255,255,255,.08);color:#fff}.nav.on{background:rgba(255,255,255,.13);color:#fff}
@@ -190,6 +193,7 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
    <div style="position:relative"><button class="ibtn imp" id="impbtn" title="Nhập ảnh (hoặc kéo thả / dán ảnh vào bất kỳ đâu)"><span id="impico">📷</span><span class="lbl" id="imptxt">Nhập ảnh</span><span class="bd" id="impbd" style="display:none"></span></button>
     <div class="pop" id="imp"><div class="card">
      <div class="mini" id="drop"><b>Thả ảnh vào đây hoặc bấm để chọn</b>Thi đua · Doanh thu · Nhân viên. Dán bằng Ctrl+V cũng được. Ảnh tự đọc và tự gửi vào trang tính.<input type="file" id="inp" accept="image/*" multiple></div>
+     <label class="nog" title="Chỉ đọc ảnh Thi đua bằng OCR trên máy. Dòng nghi sai sẽ hiện ra để bạn tự kiểm tra, không gửi sang Gemini."><input type="checkbox" id="nog"><span>Không dùng Gemini (tự kiểm tra dòng nghi sai)</span></label>
      <div class="row"><button class="logt" id="logt">Hiện chi tiết ▾</button><span class="grow"></span><span class="mut" id="impsub" style="font-size:12px"></span></div>
      <div id="log"></div>
     </div></div></div>
@@ -212,6 +216,13 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
 
 <div class="drag" id="dragov">Thả ảnh để nhập</div>
 <div id="toasts"></div>
+<div class="modal" id="rvm"><div class="card" style="max-width:640px">
+  <h3 style="margin:0 0 4px">Kiểm tra dòng nghi sai</h3>
+  <div class="mut" id="rvh" style="font-size:12.5px"></div>
+  <div style="max-height:55vh;overflow:auto"><table class="rvt"><thead><tr><th>Ngành hàng</th><th>Doanh thu</th><th>Target</th><th>%</th></tr></thead><tbody id="rvb"></tbody></table></div>
+  <label class="nog" style="margin-top:8px"><input type="checkbox" id="rvall"> Hiện cả các dòng đã ổn</label>
+  <div class="row" style="margin-top:12px"><button class="go" id="rvok">Gửi vào trang tính</button><button class="ibtn" id="rvno">Bỏ qua ảnh này</button></div>
+</div></div>
 <div class="modal" id="modal"><div class="card">
   <h3 style="margin:0 0 4px">Kết nối trang tính</h3>
   <label>Địa chỉ Web app (kết thúc bằng /exec)</label><input id="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
@@ -1047,14 +1058,17 @@ async function sendOcr(res) {
 async function handleFile(f) {
   const hintG = /nhan[-_ ]?vien|doanh[-_ ]?thu/i.test(f.name), hintT = /thi[-_ ]?dua/i.test(f.name);
   let ocr = null;
+  if (NOG && hintG && !hintT) throw new Error('Đang tắt Gemini. Ảnh Doanh thu/Nhân viên cần Gemini để đọc, hãy bỏ chọn “Không dùng Gemini” ở mục Nhập ảnh.');
   if (!(hintG && !hintT)) { try { ocr = await processFile(f, programs()); } catch (e) { log('i', f.name + ' · không đọc được trên máy (' + (e.message || e) + '), chuyển sang Gemini'); } }
   if (ocr) {
     const bad = ocr.rows.some(r => r.missing || r.flag === 'warn');
     if (!bad) { await sendOcr(ocr); return; }
+    if (NOG) { log('i', f.name + ' · có dòng nghi sai, chờ bạn kiểm tra (đã tắt Gemini)'); if (await reviewOcr(ocr, f)) await sendOcr(ocr); else log('i', f.name + ' · đã bỏ qua'); return; }
     log('i', f.name + ' · có dòng nghi sai, đọc lại bằng Gemini');
     try { await viaGemini(f, 'thi-dua-' + f.name); return; }
     catch (e) { throw Object.assign(new Error(f.name + ': có dòng nghi sai và Gemini không đọc lại được (' + (e.message || e) + ').'), { action: { label: 'Vẫn gửi kết quả đã đọc trên máy', fn: () => sendOcr(ocr).then(afterSend, er => toast(er.message || String(er))) } }); }
   }
+  if (NOG) throw new Error(f.name + ': OCR trên máy không đọc được ảnh này và Gemini đang tắt.');
   await viaGemini(f);
 }
 const afterSend = () => { loadView(); HIST = null; if (curView() === 'nv') loadHistory().then(renderNV); };
@@ -1069,6 +1083,29 @@ async function pump() {
   busy = false; setStatus(''); paintImp(); afterSend();
 }
 
+
+
+/* ---------- xem lại dòng nghi sai (khi tắt Gemini) ---------- */
+let NOG = store('thidua_nog') === '1';
+$('nog').checked = NOG; $('nog').onchange = e => { NOG = e.target.checked; store('thidua_nog', NOG ? '1' : '0'); };
+function reviewOcr(res, f) {
+  return new Promise(resolve => {
+    const m = $('rvm'), body = $('rvb'), bad = r => r.missing || r.flag === 'warn';
+    const paint = () => {
+      const all = $('rvall').checked;
+      body.innerHTML = res.rows.map((r, i) => (all || bad(r)) ? '<tr class="' + (bad(r) ? 'w' : '') + '" data-i="' + i + '"><td>' + esc(r.name) + (bad(r) ? '<div class="nt">' + esc(r.missing ? 'không tìm thấy trong ảnh' : (r.note || 'nghi sai')) + '</div>' : '') + '</td>' +
+        ['th', 'tg', 'big'].map(k => '<td><input data-k="' + k + '" inputmode="decimal" autocomplete="off" value="' + (r[k] == null ? '' : esc(fnum(r[k]))) + '"></td>').join('') + '</tr>' : '').join('') || '<tr><td colspan="4" class="mut">Không có dòng nào cần xem.</td></tr>';
+    };
+    const nb = res.rows.filter(bad).length;
+    $('rvh').textContent = f.name + ' · ' + nb + '/' + res.rows.length + ' dòng nghi sai. Sửa số nếu cần rồi bấm Gửi. Dòng để trống sẽ không ghi vào trang tính.';
+    $('rvall').checked = false; paint(); m.classList.add('on');
+    $('rvall').onchange = () => { read(); paint(); };
+    function read() { body.querySelectorAll('tr[data-i]').forEach(tr => { const r = res.rows[+tr.dataset.i]; tr.querySelectorAll('input').forEach(inp => { const v = inp.value.trim() === '' ? null : parseNum(inp.value); if (!(typeof v === 'number' && isNaN(v))) r[inp.dataset.k] = v; }); }); }
+    const done = ok => { m.classList.remove('on'); $('rvok').onclick = $('rvno').onclick = null; resolve(ok); };
+    $('rvok').onclick = () => { read(); res.rows.forEach(r => { if (r.th != null && r.tg != null) { r.missing = false; if (r.tg > 0) r.calc = r.th / r.tg * 100; } }); done(true); };
+    $('rvno').onclick = () => done(false);
+  });
+}
 
 /* ---------- ghi chú báo cáo để copy ---------- */
 function buildNote() {
