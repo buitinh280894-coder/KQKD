@@ -193,7 +193,7 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
    <div style="position:relative"><button class="ibtn imp" id="impbtn" title="Nhập ảnh (hoặc kéo thả / dán ảnh vào bất kỳ đâu)"><span id="impico">📷</span><span class="lbl" id="imptxt">Nhập ảnh</span><span class="bd" id="impbd" style="display:none"></span></button>
     <div class="pop" id="imp"><div class="card">
      <div class="mini" id="drop"><b>Thả ảnh vào đây hoặc bấm để chọn</b>Thi đua · Doanh thu · Nhân viên. Dán bằng Ctrl+V cũng được. Ảnh tự đọc và tự gửi vào trang tính.<input type="file" id="inp" accept="image/*" multiple></div>
-     <label class="nog" title="Chỉ đọc ảnh Thi đua bằng OCR trên máy. Dòng nghi sai sẽ hiện ra để bạn tự kiểm tra, không gửi sang Gemini."><input type="checkbox" id="nog"><span>Không dùng Gemini (tự kiểm tra dòng nghi sai)</span></label>
+     <label class="nog" title="Chỉ đọc ảnh Thi đua bằng OCR trên máy. Dòng nghi sai sẽ hiện ra để bạn tự kiểm tra, không gửi sang Gemini."><input type="checkbox" id="nog"><span>Ảnh Thi đua: không dùng Gemini, tự kiểm tra dòng nghi sai (ảnh Doanh thu/Nhân viên vẫn đọc bằng Gemini)</span></label>
      <div class="row"><button class="logt" id="logt">Hiện chi tiết ▾</button><span class="grow"></span><span class="mut" id="impsub" style="font-size:12px"></span></div>
      <div id="log"></div>
     </div></div></div>
@@ -1065,9 +1065,8 @@ async function sendOcr(res) {
 }
 async function handleFile(f) {
   const hintG = /nhan[-_ ]?vien|doanh[-_ ]?thu/i.test(f.name), hintT = /thi[-_ ]?dua/i.test(f.name);
-  let ocr = null;
-  if (NOG && hintG && !hintT) throw new Error('Đang tắt Gemini. Ảnh Doanh thu/Nhân viên cần Gemini để đọc, hãy bỏ chọn “Không dùng Gemini” ở mục Nhập ảnh.');
-  if (!(hintG && !hintT)) { try { ocr = await processFile(f, programs()); } catch (e) { log('i', f.name + ' · không đọc được trên máy (' + (e.message || e) + '), chuyển sang Gemini'); } }
+  let ocr = null, notTd = hintG && !hintT;
+  if (!(hintG && !hintT)) { try { ocr = await processFile(f, programs()); } catch (e) { notTd = notTd || /không tìm thấy dòng tiêu đề/i.test(String(e.message || e)); log('i', f.name + ' · không đọc được trên máy (' + (e.message || e) + '), chuyển sang Gemini'); } }
   if (ocr) {
     const bad = ocr.rows.some(r => r.missing || r.flag === 'warn');
     if (!bad) { await sendOcr(ocr); return; }
@@ -1076,7 +1075,7 @@ async function handleFile(f) {
     try { await viaGemini(f, 'thi-dua-' + f.name); return; }
     catch (e) { throw Object.assign(new Error(f.name + ': có dòng nghi sai và Gemini không đọc lại được (' + (e.message || e) + ').'), { action: { label: 'Vẫn gửi kết quả đã đọc trên máy', fn: () => sendOcr(ocr).then(afterSend, er => toast(er.message || String(er))) } }); }
   }
-  if (NOG) throw new Error(f.name + ': OCR trên máy không đọc được ảnh này và Gemini đang tắt.');
+  if (NOG && !notTd) throw new Error(f.name + ': OCR trên máy không đọc được ảnh Thi đua này và Gemini đang tắt.');
   await viaGemini(f);
 }
 const afterSend = () => { loadView(); HIST = null; if (curView() === 'nv') loadHistory().then(renderNV); };
