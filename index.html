@@ -665,6 +665,8 @@ let OVD, NVD;
 const logoImg = () => { const i = $('logo'); return i && i.complete && i.naturalWidth ? i : null; };
 const pace = () => { const n = new Date(); return { done: Math.max(1, n.getDate() - 1), dim: new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate() }; };
 const ratio = (dt, tg) => !(tg > 0) || dt == null ? null : mode === 'lk' ? (dt / pace().done * pace().dim) / tg : dt / tg; // Lũy kế: DKHT = (DTQĐ/số ngày đã làm × số ngày trong tháng)/target
+// % từng ngành hàng: Lũy kế = DKHT tính theo (Doanh thu / số ngày đã làm × số ngày trong tháng) / Target; Realtime lấy %HT từ trang tính
+const rp = r => mode === 'lk' ? (r[1] == null || !(r[2] > 0) ? null : (r[1] / pace().done * pace().dim) / r[2]) : r[3];
 const lblTp = () => mode === 'lk' ? '%DKHT' : '% HT target ngày';
 const mkey = k => mode === 'rt' ? k + '-rt' : k; // Realtime và Lũy kế nhập tay riêng
 function effDt(s) {
@@ -700,7 +702,7 @@ function renderOV() {
   const col3 = mode === 'lk' ? 4 : 3, lab3 = mode === 'lk' ? 'DKHT' : '%HT';
   const rowsOf = s => (mode === 'lk' ? s.luyKe : s.thiDua).rows;
   const infoOf = s => (mode === 'lk' ? s.luyKe : s.thiDua).info || '';
-  const okOf = s => rowsOf(s).filter(r => r[col3] != null && r[col3] >= 1).length;
+  const okOf = s => rowsOf(s).filter(r => rp(r) != null && rp(r) >= 1).length;
   const P = VIEW.programs.length;
   // banner: nhập tay theo siêu thị đang chọn, hoặc "all" cho cả cụm
   const bkey = mkey(list.length === 1 ? skey(list[0].s.store) : 'all');
@@ -726,7 +728,7 @@ function renderOV() {
     '<tr class="r2">' + list.map((x, j) => { const g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"'; return '<th class="sep' + g + '"' + st + '>Doanh thu</th><th class="' + g.trim() + '">Target</th><th class="' + g.trim() + '">' + lab3 + '</th>'; }).join('') + '</tr></thead><tbody>';
   VIEW.programs.forEach((p, k) => {
     h += '<tr><td class="nm"><i>' + (k + 1) + '</i>' + esc(p) + '</td>' + list.map((x, j) => { const r = rowsOf(x.s)[k] || [], g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"';
-      return '<td class="sep' + g + '"' + st + '>' + numCell(r[1], true) + '</td><td class="' + g.trim() + '">' + numCell(r[2]) + '</td><td class="' + g.trim() + '">' + pctCell(r[col3]) + '</td>'; }).join('') + '</tr>';
+      return '<td class="sep' + g + '"' + st + '>' + numCell(r[1], mode === 'rt') + '</td><td class="' + g.trim() + '">' + numCell(r[2]) + '</td><td class="' + g.trim() + '">' + pctCell(rp(r)) + '</td>'; }).join('') + '</tr>';
   });
   h += '</tbody></table></div><div class="mut" style="font-size:12px;margin-top:8px">' + list.map(x => esc(short(x.s.store)) + ': ' + (esc(infoOf(x.s)) || 'chưa có dữ liệu')).join(' · ') + '</div>';
   const act = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('ed');
@@ -936,8 +938,8 @@ function drawOV(g, W, d) {
     lines[k].forEach((l, li) => T(g, l, mx0 + 46, ry + h / 2 + (li - (lines[k].length - 1) / 2) * 19, 14, 600, tx));
     list.forEach((x, j) => {
       const r = rowsOf(x.s)[k] || [], sx = mx0 + nmW + j * 3 * colW;
-      [[r[1], true], [r[2], false]].forEach((a, c) => { const t = nTxt(a[0], a[1]), cxm = sx + (c + .5) * colW; if (t == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, t, cxm, ry + h / 2, 14, nNeg(a[0]) ? 700 : 500, nNeg(a[0]) ? C_BAD : tx, 'center'); });
-      const p = r[col3], cxm = sx + 2.5 * colW; if (p == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, Math.round(p * 100) + '%', cxm, ry + h / 2, 14, 700, pColor(p), 'center');
+      [[r[1], mode === 'rt'], [r[2], false]].forEach((a, c) => { const t = nTxt(a[0], a[1]), cxm = sx + (c + .5) * colW; if (t == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, t, cxm, ry + h / 2, 14, nNeg(a[0]) ? 700 : 500, nNeg(a[0]) ? C_BAD : tx, 'center'); });
+      const p = rp(r), cxm = sx + 2.5 * colW; if (p == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, Math.round(p * 100) + '%', cxm, ry + h / 2, 14, 700, pColor(p), 'center');
     });
     ry += h;
   });
@@ -1127,7 +1129,7 @@ function buildNote() {
   per.forEach(x => { o += '👉 ' + x.n + ': ' + (x.e.dt == null ? '-' : I(x.e.dt)) + '/' + (x.e.tg == null ? '-' : I(x.e.tg)) + ' - ' + (lk ? 'DKHT' : '%HT') + ': ' + P(ratio(x.e.dt, x.e.tg)) + '\n'; });
   const prog = VIEW.programs.map((name, k) => {
     let w = 0, t = 0;
-    st.forEach(s => { const r = ((lk ? s.luyKe : s.thiDua).rows || [])[k] || []; if (r[col3] != null && r[2] > 0) { w += r[col3] * r[2]; t += r[2]; } });
+    st.forEach(s => { const r = ((lk ? s.luyKe : s.thiDua).rows || [])[k] || []; const q = rp(r); if (q != null && r[2] > 0) { w += q * r[2]; t += r[2]; } });
     return { name, p: t > 0 ? w / t : null };
   }).filter(x => x.p != null).sort((a, b) => b.p - a.p);
   const good = prog.filter(x => Math.round(x.p * 100) >= 100 || x.p >= 1), weak = prog.filter(x => !good.includes(x));
