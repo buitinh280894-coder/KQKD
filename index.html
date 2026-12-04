@@ -322,6 +322,11 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
       const sc = 1 - dist / Math.max(p.length, 1);
       if (sc > best.score || (sc === best.score && best.idx >= 0 && p.length > progNorms[best.idx].length)) best = { idx: i, score: sc };
     });
+    // Tên trên báo cáo ngắn hơn tên khai báo (vd "Loa" ↔ "Loa phụ kiện"): khớp theo tiền tố nếu chỉ có đúng 1 chương trình
+    if (!truncated && best.score < 0.7) {
+      const core = sn.replace(/(dt|sl|st)$/, '');
+      if (core.length >= 3) { const hit = progNorms.map((p, i) => p.startsWith(core) ? i : -1).filter(i => i >= 0); if (hit.length === 1) best = { idx: hit[0], score: 0.85 }; }
+    }
     return best;
   };
 
@@ -403,7 +408,7 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
     const text = head.map(l => l.words.map(w => w.text).join(' ')).join(' | ');
     const n = C.norm(text);
     const mode = (/luyke|dukienhoanthanh|kienhoan/.test(n)) ? 'LUY_KE' : 'REALTIME';
-    const mStore = text.match(/th[ịiỉ]\s*(\d{3,6})/i) || text.match(/\b(\d{4,6})\b/);
+    const mStore = text.match(/(?<![\d\/])(\d{4,6})\s*[-–]\s*[A-Za-zĐđ_]/) || text.match(/th[ịiỉ]\s*(\d{3,6})/i) || text.match(/(?<![\d\/])(\d{4,6})(?![\d\/])/);
     const mTime = text.match(/(\d{1,2}:\d{2})\s+(\d{1,2}\/\d{1,2}\/\d{4})/);
     return { mode: mode, store: mStore ? mStore[1] : '', time: mTime ? mTime[1] + ' ' + mTime[2] : '' };
   };
@@ -426,7 +431,8 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
         r.flag = ok ? 'ok' : 'warn'; if (!ok) r.note = 'tính lại ' + calc.toFixed(1) + '% ≠ ' + r.big + '%';
       } else {
         if (k == null || !(calc > 0)) return;
-        const ok = Math.abs(r.big / calc - k) / k <= 0.05;
+        let ok = Math.abs(r.big / calc - k) / k <= 0.05;
+        if (!ok && r.big >= 100 && Math.abs(r.big / 10 / calc - k) / k <= 0.05) { r.big = r.big / 10; ok = true; } // OCR làm mất dấu thập phân (651 → 65.1)
         r.flag = ok ? 'ok' : 'warn'; if (!ok) r.note = '% dự kiến lệch so với các dòng khác';
       }
     });
