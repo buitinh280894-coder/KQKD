@@ -712,18 +712,18 @@ function renderOV() {
   list.forEach(x => { const e = effDt(x.s); if (e.dt != null) { sumDt += e.dt; hasDt = true; } if (e.tg != null) { sumTg += e.tg; hasTg = true; } });
   const mb = MAN.dt[bkey] || {}, bd = list.length === 1 ? effDt(list[0].s) : null;
   const bDt = list.length === 1 ? bd.dt : (mb.dt != null ? mb.dt : (hasDt ? sumDt : null)), bTg = list.length === 1 ? bd.tg : (mb.target != null ? mb.target : (hasTg ? sumTg : null));
-  const tp = ratio(bDt, bTg), okAll = list.reduce((a, x) => a + okOf(x.s), 0);
+  const tp = ratio(bDt, bTg), okAll = VIEW.programs.reduce((a, _, k) => { let w = 0, t = 0; list.forEach(x => { const r = rowsOf(x.s)[k] || [], q = rp(r); if (q != null && r[2] > 0) { w += q * r[2]; t += r[2]; } }); return a + (t > 0 && w / t >= 1 ? 1 : 0); }, 0); // số ngành hàng có %HT trung bình của các siêu thị (trọng số theo target) ≥ 100%
   OVD = { list, col3, lab3, rowsOf, infoOf, okOf, P, bDt, bTg, tp, okAll };
   let h = '<div class="banner"><h1>TỔNG QUAN' + (list.length === 1 ? ' · ' + esc(short(list[0].s.store)).toUpperCase() : ' CỤM') + '</h1>' +
     '<div class="bk"><small>' + lblTp() + '</small><span class="pill ' + tone(tp) + '">' + (tp == null ? '–' : Math.round(tp * 100) + '%') + '</span></div>' +
     '<div class="bk"><small>DTQĐ ✎</small>' + edIn(bkey, 'dt', bDt, list.length === 1 ? bd.mDt : mb.dt != null, list.length === 1 ? bd.sDt : (hasDt ? sumDt : null), true) + '</div>' +
     '<div class="bk"><small>Target (QĐ) ✎</small>' + edIn(bkey, 'target', bTg, list.length === 1 ? bd.mTg : mb.target != null, list.length === 1 ? bd.sTg : (hasTg ? sumTg : null), true) + '</div>' +
-    '<div class="bk"><small>Ngành hàng ' + lab3 + ' ≥ 100%</small><b>' + okAll + '<span style="font-size:15px;opacity:.7">/' + (P * list.length) + '</span></b></div></div>';
+    '<div class="bk"><small>Ngành hàng ' + lab3 + ' ≥ 100%</small><b>' + okAll + '<span style="font-size:15px;opacity:.7">/' + P + '</span></b></div></div>';
   h += '<div class="scards">' + list.map(x => { const e = effDt(x.s), c = PAL[x.i % PAL.length], k = mkey(skey(x.s.store));
     const p = ratio(e.dt, e.tg);
     return '<div class="sc"><div class="h" style="background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')"><span class="grow">' + esc(short(x.s.store)) + '</span><span class="pill ' + tone(p) + '">' + (p == null ? '–' : Math.round(p * 100) + '%') + '</span></div>' +
       '<div class="b">' + ring(p) + '<div class="kv"><div><small>DTQĐ ✎</small>' + edIn(k, 'dt', e.dt, e.mDt, e.sDt) + '</div><div><small>Target (QĐ) ✎</small>' + edIn(k, 'target', e.tg, e.mTg, e.sTg) + '</div><div><small>Ngành hàng đạt</small><b>' + okOf(x.s) + '/' + P + '</b></div></div></div>' +
-      '<div class="t">' + (x.s.dt && x.s.dt.anh ? 'Ảnh Doanh thu cập nhật ' + esc(x.s.dt.anh) : 'Chưa có ảnh Doanh thu') + '</div></div>'; }).join('') + '</div>';
+      '</div>'; }).join('') + '</div>';
   h += '<div class="mx" id="mx"><table class="m"><thead><tr class="r1"><th class="nm" rowspan="2" style="top:0">Ngành hàng <span class="bdg">' + P + '</span></th>' +
     list.map(x => { const c = PAL[x.i % PAL.length], ok = okOf(x.s);
       return '<th colspan="3" class="sep" style="--sepc:' + c[1] + ';background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')">' + esc(short(x.s.store)) + '<span class="bdg' + (ok ? ' ok' : '') + '" title="Số ngành hàng ' + lab3 + ' ≥ 100% / tổng">' + ok + '/' + P + '</span></th>'; }).join('') + '</tr>' +
@@ -732,7 +732,7 @@ function renderOV() {
     h += '<tr' + (k < TOPN ? ' class="top"' : '') + '><td class="nm"><i>' + (k + 1) + '</i>' + esc(p) + '</td>' + list.map((x, j) => { const r = rowsOf(x.s)[k] || [], g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"';
       return '<td class="sep' + g + '"' + st + '>' + numCell(r[1], mode === 'rt') + '</td><td class="' + g.trim() + '">' + numCell(r[2]) + '</td><td class="' + g.trim() + '">' + pctCell(rp(r)) + '</td>'; }).join('') + '</tr>';
   });
-  h += '</tbody></table></div><div class="mut" style="font-size:12px;margin-top:8px">' + list.map(x => esc(short(x.s.store)) + ': ' + (esc(infoOf(x.s)) || 'chưa có dữ liệu')).join(' · ') + '</div>';
+  h += '</tbody></table></div>';
   const act = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('ed');
   if (!act) box.innerHTML = h;
 }
@@ -895,13 +895,13 @@ function drawOV(g, W, d) {
   kp.forEach((k, i) => {
     T(g, k[0], lx, y + 27, 12, 400, 'rgba(255,255,255,.75)');
     if (i === 0) { const t = d.tp == null ? '–' : Math.round(d.tp * 100) + '%', c = TONE[tone(d.tp)], w = tw(g, t, 16, 700) + 18; pill(g, t, lx + w, y + 58, 16, c[0], c[1]); }
-    else if (i === 3) { T(g, d.okAll, lx, y + 58, 26, 700, '#fff'); T(g, '/' + (P * n), lx + tw(g, d.okAll, 26, 700) + 2, y + 61, 15, 600, 'rgba(255,255,255,.7)'); }
+    else if (i === 3) { T(g, d.okAll, lx, y + 58, 26, 700, '#fff'); T(g, '/' + P, lx + tw(g, d.okAll, 26, 700) + 2, y + 61, 15, 600, 'rgba(255,255,255,.7)'); }
     else T(g, (i === 1 ? d.bDt : d.bTg) != null ? fnum(i === 1 ? d.bDt : d.bTg) : '–', lx, y + 58, 26, 700, '#fff');
     lx += ws[i];
   });
   y += bh + 12;
   // thẻ siêu thị
-  const gap = 12, cw = (W - 2 * X0 - gap * (n - 1)) / n, chh = 170;
+  const gap = 12, cw = (W - 2 * X0 - gap * (n - 1)) / n, chh = 140;
   list.forEach((x, j) => {
     const cx = X0 + j * (cw + gap), c = PAL[x.i % PAL.length], e = effDt(x.s), p = ratio(e.dt, e.tg), tn = tone(p);
     g.save(); rrPath(g, cx, y, cw, chh, 14); g.fillStyle = sf; g.fill(); g.clip();
@@ -914,7 +914,6 @@ function drawOV(g, W, d) {
     T(g, p == null ? '–' : Math.round(p * 100) + '%', rx, ry, 15, 700, rc, 'center');
     [['DTQĐ', e.dt != null ? fnum(e.dt) : '–'], ['Target (QĐ)', e.tg != null ? fnum(e.tg) : '–'], ['Ngành hàng đạt', okOf(x.s) + '/' + P]].forEach((kv, r) => {
       const yy = y + 38 + 26 + r * 30; T(g, kv[0], rx + 52, yy, 13, 400, mu); T(g, kv[1], cx + cw - 14, yy, 17, 700, tx, 'right'); });
-    T(g, x.s.dt && x.s.dt.anh ? 'Ảnh Doanh thu cập nhật ' + x.s.dt.anh : 'Chưa có ảnh Doanh thu', cx + 14, y + chh - 14, 12, 400, mu);
   });
   y += chh + 14;
   // bảng ngành hàng
@@ -948,9 +947,8 @@ function drawOV(g, W, d) {
   });
   list.forEach((x, j) => { g.fillStyle = PAL[x.i % PAL.length][1]; g.fillRect(mx0 + nmW + j * 3 * colW - 1, my0, 2, total); });
   g.restore(); rrPath(g, mx0 + .5, my0 + .5, tw0 - 1, total - 1, 14); g.strokeStyle = ln; g.lineWidth = 1; g.stroke();
-  y = my0 + total + 12;
-  wrapTxt(g, list.map(x => short(x.s.store) + ': ' + (infoOf(x.s) || 'chưa có dữ liệu')).join(' · '), 12, 400, W - 2 * X0).forEach(l => { T(g, l, X0, y + 8, 12, 400, mu); y += 18; });
-  return y + 14;
+  y = my0 + total;
+  return y + 16;
 }
 
 function svgToImg(svg) {
