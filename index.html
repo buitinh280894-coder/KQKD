@@ -10,8 +10,8 @@
 :root{--bg:#eef1f8;--glass:rgba(238,241,248,.82);--surface:#fff;--surface2:#f4f6fb;--text:#0f172a;--mut:#667389;--line:#e3e8f2;--pri:#4f46e5;--pri2:#7c3aed;
  --good:#059669;--goodbg:#d8f3e6;--bad:#dc2626;--badbg:#fde7e7;--amb:#b45309;--ambbg:#fdf0cf;--head:#14213d;--hl:rgba(79,70,229,.09);--hl2:rgba(79,70,229,.16);
  --side:#0b1530;--side2:#14245a;--shadow:0 1px 2px rgba(15,23,42,.05),0 10px 28px rgba(15,23,42,.07);--shadow2:0 2px 4px rgba(15,23,42,.06),0 16px 36px rgba(15,23,42,.13);--r:18px}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1122;--glass:rgba(11,17,34,.82);--surface:#121b33;--surface2:#0e1730;--text:#e6eaf7;--mut:#8f9bbb;--line:#1f2c4f;--goodbg:#073a2b;--badbg:#431616;--ambbg:#3b2a08;--head:#0a1330;--hl:rgba(129,140,248,.12);--hl2:rgba(129,140,248,.22);--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);--shadow2:0 2px 4px rgba(0,0,0,.5),0 16px 36px rgba(0,0,0,.5)}}
-:root[data-theme="dark"]{--bg:#0b1122;--glass:rgba(11,17,34,.82);--surface:#121b33;--surface2:#0e1730;--text:#e6eaf7;--mut:#8f9bbb;--line:#1f2c4f;--goodbg:#073a2b;--badbg:#431616;--ambbg:#3b2a08;--head:#0a1330;--hl:rgba(129,140,248,.12);--hl2:rgba(129,140,248,.22);--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);--shadow2:0 2px 4px rgba(0,0,0,.5),0 16px 36px rgba(0,0,0,.5)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--topnm:#3a3220;--bg:#0b1122;--glass:rgba(11,17,34,.82);--surface:#121b33;--surface2:#0e1730;--text:#e6eaf7;--mut:#8f9bbb;--line:#1f2c4f;--goodbg:#073a2b;--badbg:#431616;--ambbg:#3b2a08;--head:#0a1330;--hl:rgba(129,140,248,.12);--hl2:rgba(129,140,248,.22);--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);--shadow2:0 2px 4px rgba(0,0,0,.5),0 16px 36px rgba(0,0,0,.5)}}
+:root[data-theme="dark"]{--topnm:#3a3220;--bg:#0b1122;--glass:rgba(11,17,34,.82);--surface:#121b33;--surface2:#0e1730;--text:#e6eaf7;--mut:#8f9bbb;--line:#1f2c4f;--goodbg:#073a2b;--badbg:#431616;--ambbg:#3b2a08;--head:#0a1330;--hl:rgba(129,140,248,.12);--hl2:rgba(129,140,248,.22);--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);--shadow2:0 2px 4px rgba(0,0,0,.5),0 16px 36px rgba(0,0,0,.5)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;min-height:100%}
 body{font-family:Inter,"Google Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.4;
  background-image:radial-gradient(900px 400px at 85% -80px,rgba(124,58,237,.12),transparent),radial-gradient(700px 360px at 10% -60px,rgba(79,70,229,.10),transparent);background-repeat:no-repeat}
@@ -99,6 +99,7 @@ table.m tbody tr:hover td{background:var(--hl)}table.m tbody tr:hover td.nm{back
 table.m td.ch,table.h td.ch{background:var(--hl)}table.m td.hc,table.h td.hc{background:var(--hl2)!important;box-shadow:inset 0 0 0 1.5px var(--pri);border-radius:4px}
 table.m td.sep,table.m th.sep{border-left:2px solid var(--sepc,#9aa6c4)}table.m tr.r2 th.sep{border-left-color:var(--sepc,#9aa6c4)}
 table.m td.ga,table.m tr.r2 th.ga{background:rgba(120,135,170,.09)}table.m tbody tr:hover td.ga{background:var(--hl)}
+table.m tbody tr.top td{background:rgba(245,185,66,.13)}table.m tbody tr.top td.ga{background:rgba(245,185,66,.19)}table.m tbody tr.top td.nm{background:var(--topnm,#fdf3de);box-shadow:inset 3px 0 0 #f0b44c}table.m tbody tr.top:hover td{background:rgba(245,185,66,.26)}
 .bdg{display:inline-block;margin-left:8px;font-size:12px;font-weight:800;padding:1px 9px;border-radius:99px;background:rgba(255,255,255,.22)}.bdg.ok{background:#34a853}
 .dash{color:var(--mut);opacity:.6}.neg{color:var(--bad);font-weight:700}.good{color:var(--good);font-weight:800}.warn{color:var(--bad);font-weight:700}.amb{color:var(--amb);font-weight:700}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;margin-bottom:12px}
@@ -666,6 +667,7 @@ const logoImg = () => { const i = $('logo'); return i && i.complete && i.natural
 const pace = () => { const n = new Date(); return { done: Math.max(1, n.getDate() - 1), dim: new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate() }; };
 const ratio = (dt, tg) => !(tg > 0) || dt == null ? null : mode === 'lk' ? (dt / pace().done * pace().dim) / tg : dt / tg; // Lũy kế: DKHT = (DTQĐ/số ngày đã làm × số ngày trong tháng)/target
 // % từng ngành hàng: Lũy kế = DKHT tính theo (Doanh thu / số ngày đã làm × số ngày trong tháng) / Target; Realtime lấy %HT từ trang tính
+const TOPN = 9; // 9 ngành hàng đầu tiên được tô nổi bật
 const rp = r => mode === 'lk' ? (r[1] == null || !(r[2] > 0) ? null : (r[1] / pace().done * pace().dim) / r[2]) : r[3];
 const lblTp = () => mode === 'lk' ? '%DKHT' : '% HT target ngày';
 const mkey = k => mode === 'rt' ? k + '-rt' : k; // Realtime và Lũy kế nhập tay riêng
@@ -727,7 +729,7 @@ function renderOV() {
       return '<th colspan="3" class="sep" style="--sepc:' + c[1] + ';background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')">' + esc(short(x.s.store)) + '<span class="bdg' + (ok ? ' ok' : '') + '" title="Số ngành hàng ' + lab3 + ' ≥ 100% / tổng">' + ok + '/' + P + '</span></th>'; }).join('') + '</tr>' +
     '<tr class="r2">' + list.map((x, j) => { const g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"'; return '<th class="sep' + g + '"' + st + '>Doanh thu</th><th class="' + g.trim() + '">Target</th><th class="' + g.trim() + '">' + lab3 + '</th>'; }).join('') + '</tr></thead><tbody>';
   VIEW.programs.forEach((p, k) => {
-    h += '<tr><td class="nm"><i>' + (k + 1) + '</i>' + esc(p) + '</td>' + list.map((x, j) => { const r = rowsOf(x.s)[k] || [], g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"';
+    h += '<tr' + (k < TOPN ? ' class="top"' : '') + '><td class="nm"><i>' + (k + 1) + '</i>' + esc(p) + '</td>' + list.map((x, j) => { const r = rowsOf(x.s)[k] || [], g = j % 2 ? ' ga' : '', st = ' style="--sepc:' + PAL[x.i % PAL.length][1] + '"';
       return '<td class="sep' + g + '"' + st + '>' + numCell(r[1], mode === 'rt') + '</td><td class="' + g.trim() + '">' + numCell(r[2]) + '</td><td class="' + g.trim() + '">' + pctCell(rp(r)) + '</td>'; }).join('') + '</tr>';
   });
   h += '</tbody></table></div><div class="mut" style="font-size:12px;margin-top:8px">' + list.map(x => esc(short(x.s.store)) + ': ' + (esc(infoOf(x.s)) || 'chưa có dữ liệu')).join(' · ') + '</div>';
@@ -932,6 +934,7 @@ function drawOV(g, W, d) {
   let ry = my0 + hH;
   VIEW.programs.forEach((pn, k) => {
     const h = rh[k];
+    if (k < TOPN) { g.fillStyle = 'rgba(245,185,66,.15)'; g.fillRect(mx0, ry, tw0, h); g.fillStyle = '#f0b44c'; g.fillRect(mx0, ry, 3, h); }
     list.forEach((x, j) => { if (j % 2) { g.fillStyle = 'rgba(100,116,150,.07)'; g.fillRect(mx0 + nmW + j * 3 * colW, ry, 3 * colW, h); } });
     g.fillStyle = ln; g.fillRect(mx0, ry + h - 1, tw0, 1);
     g.lineWidth = 1; g.strokeStyle = mu; g.beginPath(); g.arc(mx0 + 26, ry + h / 2, 10, 0, Math.PI * 2); g.stroke(); T(g, k + 1, mx0 + 26, ry + h / 2, 11, 600, mu, 'center');
