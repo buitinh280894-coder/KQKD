@@ -409,7 +409,8 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
     const text = head.map(l => l.words.map(w => w.text).join(' ')).join(' | ');
     const n = C.norm(text);
     const mode = (/luyke|dukienhoanthanh|kienhoan/.test(n)) ? 'LUY_KE' : 'REALTIME';
-    const mStore = text.match(/(?<![\d\/])(\d{4,6})\s*[-–]\s*[A-Za-zĐđ_]/) || text.match(/th[ịiỉ]\s*(\d{3,6})/i) || text.match(/(?<![\d\/])(\d{4,6})(?![\d\/])/);
+    const XA = /thachquan/.test(n) ? '10016' : /camth[aạ]ch|camthach/.test(n) ? '9187' : /camthu[yv]/.test(n) ? '4804' : ''; // tên xã trên báo cáo mới → mã siêu thị
+    const mStore = text.match(/(?<![\d\/])(\d{4,6})\s*[-–]\s*[A-Za-zĐđ_]/) || text.match(/th[ịiỉ]\s*(\d{3,6})/i) || (XA ? [0, XA] : null) || text.match(/(?<![\d\/])(\d{4,6})(?![\d\/])/);
     const mTime = text.match(/(\d{1,2}:\d{2})\s+(\d{1,2}\/\d{1,2}\/\d{4})/);
     return { mode: mode, store: mStore ? mStore[1] : '', time: mTime ? mTime[1] + ' ' + mTime[2] : '' };
   };
