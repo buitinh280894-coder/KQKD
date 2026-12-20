@@ -1171,12 +1171,19 @@ const pctTH = p => p == null ? '<span class="dash">-</span>' : '<span class="' +
 async function loadTH1(force) {
   if (!CFG.url || !CFG.secret) { renderTH1(); return; }
   if (TH1 && !force) { renderTH1(); return; }
+  if (th1Busy) return;
   th1Busy = true; th1Err = ''; renderTH1();
-  try { TH1 = (await api({ action: 'th1' })).th1; }
-  catch (e) { th1Err = String(e.message || e); if (!/Lũy kế/.test(th1Err)) th1Err += ' Nếu vừa thêm tab này, hãy dán Code.gs mới vào Apps Script rồi triển khai phiên bản mới.'; }
-  th1Busy = false;
-  if (TH1) { const cur = $('tsel').value; $('tsel').innerHTML = '<option value="all">Tất cả siêu thị</option>' + TH1.stores.map((s, i) => '<option value="' + i + '">' + esc(s.name) + '</option>').join(''); $('tsel').value = TH1.stores[+cur] ? cur : 'all'; th1Sel = $('tsel').value; }
-  renderTH1();
+  try {
+    const res = await Promise.race([api({ action: 'th1' }), new Promise((_, rej) => setTimeout(() => rej(new Error('Quá thời gian chờ (45 giây).')), 45000))]);
+    if (!res || !res.th1 || !Array.isArray(res.th1.stores)) throw new Error('Code.gs trên Apps Script chưa có phần “Lũy kế TH1”.');
+    TH1 = res.th1;
+    const cur = $('tsel').value; $('tsel').innerHTML = '<option value="all">Tất cả siêu thị</option>' + TH1.stores.map((s, i) => '<option value="' + i + '">' + esc(s.name) + '</option>').join(''); $('tsel').value = TH1.stores[+cur] ? cur : 'all'; th1Sel = $('tsel').value;
+  } catch (e) {
+    th1Err = String(e.message || e);
+    if (!/Lũy kế|thời gian/.test(th1Err)) th1Err += ' Nếu vừa thêm tab này, hãy dán Code.gs mới vào Apps Script rồi triển khai phiên bản mới.';
+    else if (/chưa có phần/.test(th1Err)) th1Err += ' Hãy dán Code.gs mới, rồi Triển khai → Quản lý các lần triển khai → ✏️ → Phiên bản mới.';
+    toast(th1Err);
+  } finally { th1Busy = false; try { renderTH1(); } catch (e2) { $('th').innerHTML = '<div class="card empty">Lỗi hiển thị: ' + esc(String(e2.message || e2)) + '</div>'; } }
 }
 function th1Calc() {
   const all = TH1.stores.map((s, i) => ({ s, i })), list = th1Sel === 'all' ? all : all.filter(x => String(x.i) === th1Sel), P = TH1.programs.length;
