@@ -1165,7 +1165,9 @@ function buildNote() {
 /* ---------- Tab "Lũy kế TH1" (đọc sheet "Lũy kế") ---------- */
 let TH1 = null, th1Sel = 'all', th1Err = '', th1Busy = false, THD;
 const dkht = (dt, tg) => tg > 0 && dt != null ? (dt / pace().done * pace().dim) / tg : null; // giữ công thức DKHT cũ
-const pf = p => p == null ? '–' : DEC ? (Math.round(p * 1000) / 10).toFixed(1).replace('.', ',') + '%' : pf(p);
+const dv = v => v == null ? null : DEC ? fnum(v) : nf(Math.round(v));
+const ringTH = p => ring(p).replace(/<b style="([^"]*)">[^<]*<\/b>/, (m, st) => '<b style="' + st + (DEC ? ';font-size:12px' : '') + '">' + pf(p) + '</b>');
+const pf = p => p == null ? '–' : DEC ? (Math.round(p * 1000) / 10).toFixed(1).replace('.', ',') + '%' : Math.round(p * 100) + '%';
 const fp1 = pf;
 const pctTH = p => p == null ? '<span class="dash">-</span>' : '<span class="' + (p < 0 ? 'neg' : p >= 1 ? 'good' : p >= 0.8 ? 'amb' : 'warn') + '">' + pf(p) + '</span>';
 async function loadTH1(force) {
@@ -1205,12 +1207,12 @@ function renderTH1() {
   if (warn.length) h += '<div class="th1w">' + warn.join('<br>') + '</div>';
   h += '<div class="banner"><h1>KQKD - ' + (one ? esc(list[0].s.name) : 'Cụm Cẩm Sơn') + '</h1>' +
     '<div class="bk"><small>%DKHT</small><span class="pill ' + tone(d.tp) + '">' + (d.tp == null ? '–' : pf(d.tp)) + '</span></div>' +
-    '<div class="bk"><small>DTQĐ</small><b>' + (d.bDt == null ? '–' : fnum(d.bDt)) + '</b></div>' +
-    '<div class="bk"><small>Target (QĐ)</small><b>' + (d.bTg == null ? '–' : fnum(d.bTg)) + '</b></div>' +
+    '<div class="bk"><small>DTQĐ</small><b>' + (d.bDt == null ? '–' : dv(d.bDt)) + '</b></div>' +
+    '<div class="bk"><small>Target (QĐ)</small><b>' + (d.bTg == null ? '–' : dv(d.bTg)) + '</b></div>' +
     '<div class="bk"><small>Ngành hàng ≥ 100%</small><b>' + d.okAll + '<span style="font-size:15px;opacity:.7">/' + P + '</span></b></div></div>';
   h += '<div class="scards">' + list.map(x => { const s = x.s, c = PAL[x.i % PAL.length], p = dkht(s.dt, s.tg);
     return '<div class="sc"><div class="h" style="background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')"><span class="grow">' + esc(s.name) + '</span><span class="pill ' + tone(p) + '">' + (p == null ? '–' : pf(p)) + '</span></div>' +
-      '<div class="b">' + ring(p) + '<div class="kv"><div><small>DTQĐ</small><b>' + (s.dt == null ? '–' : fnum(s.dt)) + '</b></div><div><small>Target (QĐ)</small><b>' + (s.tg == null ? '–' : fnum(s.tg)) + '</b></div><div><small>Ngành hàng đạt</small><b>' + okOf(s) + '/' + P + '</b></div></div></div>' +
+      '<div class="b">' + ringTH(p) + '<div class="kv"><div><small>DTQĐ</small><b>' + (s.dt == null ? '–' : dv(s.dt)) + '</b></div><div><small>Target (QĐ)</small><b>' + (s.tg == null ? '–' : dv(s.tg)) + '</b></div><div><small>Ngành hàng đạt</small><b>' + okOf(s) + '/' + P + '</b></div></div></div>' +
       '<div class="ft"><span>% Trả chậm <b>' + fp1(s.tc) + '</b></span><span>% SSG <b>' + fp1(s.ssg) + '</b></span></div></div>'; }).join('') + '</div>';
   h += '<div class="mx"><table class="m"><thead><tr class="r1"><th class="nm" style="top:0">Ngành hàng <span class="bdg">' + P + '</span></th>' +
     list.map(x => { const c = PAL[x.i % PAL.length], ok = okOf(x.s); return '<th class="sep" style="--sepc:' + c[1] + ';background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')">' + esc(x.s.name) + '<span class="bdg' + (ok ? ' ok' : '') + '">' + ok + '/' + P + '</span></th>'; }).join('') +
@@ -1225,7 +1227,7 @@ $('tsel').onchange = () => { th1Sel = $('tsel').value; renderTH1(); };
 
 function buildNoteTH() {
   if (!TH1) return 'Chưa có dữ liệu Lũy kế TH1. Hãy kết nối trang tính và mở tab này trước.';
-  const st = TH1.stores, I = v => v == null ? '-' : nf(Math.round(v)), P = p => p == null ? '-' : pf(p);
+  const st = TH1.stores, I = v => v == null ? '-' : dv(v), P = p => p == null ? '-' : pf(p);
   let sd = 0, stg = 0, hd = false, ht = false;
   st.forEach(s => { if (s.dt != null) { sd += s.dt; hd = true; } if (s.tg != null) { stg += s.tg; ht = true; } });
   const dn = new Date(), ngay = String(dn.getDate()).padStart(2, '0') + '/' + String(dn.getMonth() + 1).padStart(2, '0');
@@ -1250,7 +1252,7 @@ function drawTH1(g, W, d) {
     T(g, k, lx, y + 27, 12, 400, 'rgba(255,255,255,.75)');
     if (i === 0) { const t = d.tp == null ? '–' : pf(d.tp), c = TONE[tone(d.tp)], w = tw(g, t, 16, 700) + 18; pill(g, t, lx + w, y + 58, 16, c[0], c[1]); }
     else if (i === 3) { T(g, d.okAll, lx, y + 58, 26, 700, '#fff'); T(g, '/' + P, lx + tw(g, d.okAll, 26, 700) + 2, y + 61, 15, 600, 'rgba(255,255,255,.7)'); }
-    else { const v = i === 1 ? d.bDt : d.bTg; T(g, v != null ? fnum(v) : '–', lx, y + 58, 26, 700, '#fff'); }
+    else { const v = i === 1 ? d.bDt : d.bTg; T(g, v != null ? dv(v) : '–', lx, y + 58, 26, 700, '#fff'); }
     lx += ws[i];
   });
   y += bh + 12;
@@ -1265,7 +1267,7 @@ function drawTH1(g, W, d) {
     g.lineWidth = 7; g.strokeStyle = ln; g.beginPath(); g.arc(rx, ry, 32, 0, Math.PI * 2); g.stroke();
     if (p) { g.strokeStyle = rc; g.lineCap = 'round'; g.beginPath(); g.arc(rx, ry, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0, p))); g.stroke(); g.lineCap = 'butt'; }
     T(g, p == null ? '–' : pf(p), rx, ry, DEC ? 12 : 15, 700, rc, 'center');
-    [['DTQĐ', s.dt != null ? fnum(s.dt) : '–'], ['Target (QĐ)', s.tg != null ? fnum(s.tg) : '–'], ['Ngành hàng đạt', okOf(s) + '/' + P]].forEach((kv, r) => {
+    [['DTQĐ', s.dt != null ? dv(s.dt) : '–'], ['Target (QĐ)', s.tg != null ? dv(s.tg) : '–'], ['Ngành hàng đạt', okOf(s) + '/' + P]].forEach((kv, r) => {
       const yy = y + 38 + 26 + r * 30; T(g, kv[0], rx + 52, yy, 13, 400, mu); T(g, kv[1], cx + cw - 14, yy, 17, 700, tx, 'right'); });
     const bw = (cw - 28 - 8) / 2, by = y + chh - 42;
     [['% Trả chậm', s.tc], ['% SSG', s.ssg]].forEach((kv, r) => { const bx = cx + 14 + r * (bw + 8); rrPath(g, bx, by, bw, 30, 10); g.fillStyle = cv('--surface2'); g.fill(); T(g, kv[0], bx + 10, by + 15, 12, 500, mu); T(g, fp1(kv[1]), bx + bw - 10, by + 15, 15, 700, tx, 'right'); });
