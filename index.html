@@ -186,7 +186,7 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
     <div class="seg" id="dec" title="Cách hiển thị số của ngành hàng"><button data-d="0">Số nguyên</button><button data-d="1" class="on">Thập phân</button></div>
     <div class="seg" id="mode"><button data-m="lk" class="on">Lũy kế</button><button data-m="rt">Realtime</button></div>
    </div>
-   <div class="ctl" id="ctl-th" style="display:none"><label for="tsel" class="lbl">Siêu thị</label><select id="tsel"><option value="all">Tất cả siêu thị</option></select></div>
+   <div class="ctl" id="ctl-th" style="display:none"><div class="seg" id="dec2" title="Cách hiển thị %"><button data-d="0">Số nguyên</button><button data-d="1" class="on">Thập phân</button></div><label for="tsel" class="lbl">Siêu thị</label><select id="tsel"><option value="all">Tất cả siêu thị</option></select></div>
    <div class="ctl" id="ctl-nv" style="display:none">
     <select id="esel" title="Lọc theo siêu thị"><option value="all">Tất cả siêu thị</option></select>
     <div class="epw"><button class="ibtn" id="ebtn">👥 <span id="etxt">Tất cả nhân viên</span> ▾</button>
@@ -628,8 +628,8 @@ function showView(v) {
 document.querySelectorAll('.nav').forEach(b => b.onclick = () => showView(b.dataset.v));
 $('ssel').onchange = () => { storeSel = $('ssel').value; renderOV(); };
 let DEC = store('thidua_dec') !== '0';
-const syncDec = () => document.querySelectorAll('#dec button').forEach(x => x.classList.toggle('on', (x.dataset.d === '1') === DEC)); syncDec();
-$('dec').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; DEC = b.dataset.d === '1'; store('thidua_dec', DEC ? '1' : '0'); syncDec(); renderOV(); });
+const syncDec = () => document.querySelectorAll('#dec button, #dec2 button').forEach(x => x.classList.toggle('on', (x.dataset.d === '1') === DEC)); syncDec();
+['dec', 'dec2'].forEach(id => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; DEC = b.dataset.d === '1'; store('thidua_dec', DEC ? '1' : '0'); syncDec(); renderOV(); if (TH1) renderTH1(); }));
 $('mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x === b)); renderOV(); });
 $('refresh').onclick = async () => { if (curView() === 'th') { await loadTH1(true); return; } await loadView(); if (curView() === 'nv') { HIST = null; await loadHistory(); renderNV(); } };
 const renderAll = () => { renderOV(); if (VIEW) renderNV(); };
@@ -1018,7 +1018,7 @@ $('shot').onclick = async () => {
     const title = v === 'th' ? 'Lũy kế TH1' : v === 'ov' ? 'Tổng quan · ' + (mode === 'lk' ? 'Lũy kế' : 'Realtime') : 'Nhân viên · Tháng ' + ym.slice(5) + '/' + ym.slice(0, 4);
     let W, draw;
     if (v === 'ov') { renderOV(); const d = OVD; W = Math.max(760, 32 + 330 + 300 * d.list.length); draw = (g, w) => drawOV(g, w, d); }
-    else if (v === 'th') { renderTH1(); const d = THD; W = Math.max(760, 32 + 330 + 220 * (d.list.length + (d.list.length > 1 ? 1 : 0))); draw = (g, w) => drawTH1(g, w, d); }
+    else if (v === 'th') { renderTH1(); const d = THD; W = Math.max(760, 32 + 330 + 220 * d.list.length); draw = (g, w) => drawTH1(g, w, d); }
     else { renderNV(); const d = NVD, im = await svgToImg($('svg')); W = Math.max(1200, 32 + 28 + 120 + 84 + d.D2.nd * 46); draw = (g, w) => drawNV(g, w, d, im); }
     const H = Math.ceil(draw(document.createElement('canvas').getContext('2d'), W)), S = Math.max(1, Math.min(2, Math.sqrt(14e6 / (W * H))));
     const canvas = document.createElement('canvas'); canvas.width = Math.round(W * S); canvas.height = Math.round(H * S);
@@ -1165,7 +1165,9 @@ function buildNote() {
 /* ---------- Tab "Lũy kế TH1" (đọc sheet "Lũy kế") ---------- */
 let TH1 = null, th1Sel = 'all', th1Err = '', th1Busy = false, THD;
 const dkht = (dt, tg) => tg > 0 && dt != null ? (dt / pace().done * pace().dim) / tg : null; // giữ công thức DKHT cũ
-const fp1 = p => p == null ? '–' : (Math.abs(p * 100 - Math.round(p * 100)) < 0.05 ? String(Math.round(p * 100)) : (Math.round(p * 1000) / 10).toFixed(1).replace('.', ',')) + '%';
+const pf = p => p == null ? '–' : DEC ? (Math.round(p * 1000) / 10).toFixed(1).replace('.', ',') + '%' : pf(p);
+const fp1 = pf;
+const pctTH = p => p == null ? '<span class="dash">-</span>' : '<span class="' + (p < 0 ? 'neg' : p >= 1 ? 'good' : p >= 0.8 ? 'amb' : 'warn') + '">' + pf(p) + '</span>';
 async function loadTH1(force) {
   if (!CFG.url || !CFG.secret) { renderTH1(); return; }
   if (TH1 && !force) { renderTH1(); return; }
@@ -1194,20 +1196,20 @@ function renderTH1() {
   let h = '';
   const warn = d.warn.map(s => !s.found ? 'Không thấy siêu thị “' + s.full + '” ở cột D của sheet “' + esc(TH1.sheet) + '”.' : 'Có ' + (s.dup + 1) + ' dòng “' + esc(s.name) + '” ở cột D, đang lấy dòng ' + s.row + '.');
   if (warn.length) h += '<div class="th1w">' + warn.join('<br>') + '</div>';
-  h += '<div class="banner"><h1>LŨY KẾ TH1' + (one ? ' · ' + esc(list[0].s.name).toUpperCase() : ' · CỤM') + '</h1>' +
-    '<div class="bk"><small>%DKHT</small><span class="pill ' + tone(d.tp) + '">' + (d.tp == null ? '–' : Math.round(d.tp * 100) + '%') + '</span></div>' +
+  h += '<div class="banner"><h1>KQKD - ' + (one ? esc(list[0].s.name) : 'Cụm Cẩm Sơn') + '</h1>' +
+    '<div class="bk"><small>%DKHT</small><span class="pill ' + tone(d.tp) + '">' + (d.tp == null ? '–' : pf(d.tp)) + '</span></div>' +
     '<div class="bk"><small>DTQĐ</small><b>' + (d.bDt == null ? '–' : fnum(d.bDt)) + '</b></div>' +
     '<div class="bk"><small>Target (QĐ)</small><b>' + (d.bTg == null ? '–' : fnum(d.bTg)) + '</b></div>' +
     '<div class="bk"><small>Ngành hàng ≥ 100%</small><b>' + d.okAll + '<span style="font-size:15px;opacity:.7">/' + P + '</span></b></div></div>';
   h += '<div class="scards">' + list.map(x => { const s = x.s, c = PAL[x.i % PAL.length], p = dkht(s.dt, s.tg);
-    return '<div class="sc"><div class="h" style="background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')"><span class="grow">' + esc(s.name) + '</span><span class="pill ' + tone(p) + '">' + (p == null ? '–' : Math.round(p * 100) + '%') + '</span></div>' +
+    return '<div class="sc"><div class="h" style="background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')"><span class="grow">' + esc(s.name) + '</span><span class="pill ' + tone(p) + '">' + (p == null ? '–' : pf(p)) + '</span></div>' +
       '<div class="b">' + ring(p) + '<div class="kv"><div><small>DTQĐ</small><b>' + (s.dt == null ? '–' : fnum(s.dt)) + '</b></div><div><small>Target (QĐ)</small><b>' + (s.tg == null ? '–' : fnum(s.tg)) + '</b></div><div><small>Ngành hàng đạt</small><b>' + okOf(s) + '/' + P + '</b></div></div></div>' +
       '<div class="ft"><span>% Trả chậm <b>' + fp1(s.tc) + '</b></span><span>% SSG <b>' + fp1(s.ssg) + '</b></span></div></div>'; }).join('') + '</div>';
   h += '<div class="mx"><table class="m"><thead><tr class="r1"><th class="nm" style="top:0">Ngành hàng <span class="bdg">' + P + '</span></th>' +
     list.map(x => { const c = PAL[x.i % PAL.length], ok = okOf(x.s); return '<th class="sep" style="--sepc:' + c[1] + ';background:linear-gradient(90deg,' + c[0] + ',' + c[1] + ')">' + esc(x.s.name) + '<span class="bdg' + (ok ? ' ok' : '') + '">' + ok + '/' + P + '</span></th>'; }).join('') +
-    (multi ? '<th class="avg" style="background:var(--head)">Trung bình<span class="bdg' + (d.okAll ? ' ok' : '') + '">' + d.okAll + '/' + P + '</span></th>' : '') + '</tr></thead><tbody>';
+    '</tr></thead><tbody>';
   d.programs.forEach((pn, k) => {
-    h += '<tr><td class="nm"><i>' + (k + 1) + '</i>' + esc(pn) + '</td>' + list.map(x => '<td class="sep" style="--sepc:' + PAL[x.i % PAL.length][1] + '">' + pctCell(x.s.pcts[k]) + '</td>').join('') + (multi ? '<td class="avg">' + pctCell(d.avgs[k]) + '</td>' : '') + '</tr>';
+    h += '<tr' + (k < TOPN ? ' class="top"' : '') + '><td class="nm"><i>' + (k + 1) + '</i>' + esc(pn) + '</td>' + list.map((x, j) => '<td class="sep' + (j % 2 ? ' ga' : '') + '" style="--sepc:' + PAL[x.i % PAL.length][1] + '">' + pctTH(x.s.pcts[k]) + '</td>').join('') + '</tr>';
   });
   box.innerHTML = h + '</tbody></table></div>';
 }
@@ -1216,7 +1218,7 @@ $('tsel').onchange = () => { th1Sel = $('tsel').value; renderTH1(); };
 
 function buildNoteTH() {
   if (!TH1) return 'Chưa có dữ liệu Lũy kế TH1. Hãy kết nối trang tính và mở tab này trước.';
-  const st = TH1.stores, I = v => v == null ? '-' : nf(Math.round(v)), P = p => p == null ? '-' : Math.round(p * 100) + '%';
+  const st = TH1.stores, I = v => v == null ? '-' : nf(Math.round(v)), P = p => p == null ? '-' : pf(p);
   let sd = 0, stg = 0, hd = false, ht = false;
   st.forEach(s => { if (s.dt != null) { sd += s.dt; hd = true; } if (s.tg != null) { stg += s.tg; ht = true; } });
   const dn = new Date(), ngay = String(dn.getDate()).padStart(2, '0') + '/' + String(dn.getMonth() + 1).padStart(2, '0');
@@ -1235,11 +1237,11 @@ function drawTH1(g, W, d) {
   const lg = logoImg(), hy = lg ? 28 : 24; if (lg) g.drawImage(lg, X0, 8, 42, Math.round(42 * lg.naturalHeight / lg.naturalWidth)); T(g, 'Lũy kế TH1', X0 + (lg ? 52 : 0), hy, 15, 700, tx); T(g, new Date().toLocaleString('vi-VN'), W - X0, hy, 14, 500, mu, 'right'); y += lg ? 54 : 32;
   const bh = 84, gr = g.createLinearGradient(X0, 0, W - X0, 0); gr.addColorStop(0, '#0b1635'); gr.addColorStop(1, '#33277a');
   rrPath(g, X0, y, W - 2 * X0, bh, 18); g.fillStyle = gr; g.fill();
-  T(g, 'LŨY KẾ TH1' + (n === 1 ? ' · ' + list[0].s.name.toUpperCase() : ' · CỤM'), X0 + 26, y + bh / 2, 24, 700, '#fff');
+  T(g, 'KQKD - ' + (n === 1 ? list[0].s.name : 'Cụm Cẩm Sơn'), X0 + 26, y + bh / 2, 24, 700, '#fff');
   const ws = [130, 130, 140, 200]; let lx = W - X0 - 16 - ws.reduce((a, b) => a + b, 0);
   ['%DKHT', 'DTQĐ', 'Target (QĐ)', 'Ngành hàng ≥ 100%'].forEach((k, i) => {
     T(g, k, lx, y + 27, 12, 400, 'rgba(255,255,255,.75)');
-    if (i === 0) { const t = d.tp == null ? '–' : Math.round(d.tp * 100) + '%', c = TONE[tone(d.tp)], w = tw(g, t, 16, 700) + 18; pill(g, t, lx + w, y + 58, 16, c[0], c[1]); }
+    if (i === 0) { const t = d.tp == null ? '–' : pf(d.tp), c = TONE[tone(d.tp)], w = tw(g, t, 16, 700) + 18; pill(g, t, lx + w, y + 58, 16, c[0], c[1]); }
     else if (i === 3) { T(g, d.okAll, lx, y + 58, 26, 700, '#fff'); T(g, '/' + P, lx + tw(g, d.okAll, 26, 700) + 2, y + 61, 15, 600, 'rgba(255,255,255,.7)'); }
     else { const v = i === 1 ? d.bDt : d.bTg; T(g, v != null ? fnum(v) : '–', lx, y + 58, 26, 700, '#fff'); }
     lx += ws[i];
@@ -1251,23 +1253,23 @@ function drawTH1(g, W, d) {
     g.save(); rrPath(g, cx, y, cw, chh, 14); g.fillStyle = sf; g.fill(); g.clip();
     const hg = g.createLinearGradient(cx, 0, cx + cw, 0); hg.addColorStop(0, c[0]); hg.addColorStop(1, c[1]); g.fillStyle = hg; g.fillRect(cx, y, cw, 38); g.restore();
     rrPath(g, cx + .5, y + .5, cw - 1, chh - 1, 14); g.strokeStyle = ln; g.lineWidth = 1; g.stroke();
-    T(g, s.name, cx + 14, y + 19, 14, 700, '#fff'); pill(g, p == null ? '–' : Math.round(p * 100) + '%', cx + cw - 12, y + 19, 13, TONE[tn][0], TONE[tn][1]);
+    T(g, s.name, cx + 14, y + 19, 14, 700, '#fff'); pill(g, p == null ? '–' : pf(p), cx + cw - 12, y + 19, 13, TONE[tn][0], TONE[tn][1]);
     const rx = cx + 14 + 36, ry = y + 38 + 48, rc = tn === 'good' ? '#10b981' : tn === 'amb' ? '#f59e0b' : '#ef4444';
     g.lineWidth = 7; g.strokeStyle = ln; g.beginPath(); g.arc(rx, ry, 32, 0, Math.PI * 2); g.stroke();
     if (p) { g.strokeStyle = rc; g.lineCap = 'round'; g.beginPath(); g.arc(rx, ry, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0, p))); g.stroke(); g.lineCap = 'butt'; }
-    T(g, p == null ? '–' : Math.round(p * 100) + '%', rx, ry, 15, 700, rc, 'center');
+    T(g, p == null ? '–' : pf(p), rx, ry, DEC ? 12 : 15, 700, rc, 'center');
     [['DTQĐ', s.dt != null ? fnum(s.dt) : '–'], ['Target (QĐ)', s.tg != null ? fnum(s.tg) : '–'], ['Ngành hàng đạt', okOf(s) + '/' + P]].forEach((kv, r) => {
       const yy = y + 38 + 26 + r * 30; T(g, kv[0], rx + 52, yy, 13, 400, mu); T(g, kv[1], cx + cw - 14, yy, 17, 700, tx, 'right'); });
     const bw = (cw - 28 - 8) / 2, by = y + chh - 42;
     [['% Trả chậm', s.tc], ['% SSG', s.ssg]].forEach((kv, r) => { const bx = cx + 14 + r * (bw + 8); rrPath(g, bx, by, bw, 30, 10); g.fillStyle = cv('--surface2'); g.fill(); T(g, kv[0], bx + 10, by + 15, 12, 500, mu); T(g, fp1(kv[1]), bx + bw - 10, by + 15, 15, 700, tx, 'right'); });
   });
   y += chh + 14;
-  const ncol = n + (multi ? 1 : 0), nmW = 330, colW = (W - 2 * X0 - nmW) / ncol, hH = 44, tw0 = W - 2 * X0, mx0 = X0, my0 = y;
+  const ncol = n, nmW = 330, colW = (W - 2 * X0 - nmW) / ncol, hH = 44, tw0 = W - 2 * X0, mx0 = X0, my0 = y;
   const lines = d.programs.map(p => wrapTxt(g, p, 14, 600, nmW - 62)), rh = lines.map(l => Math.max(38, l.length * 19 + 18)), total = hH + rh.reduce((a, b) => a + b, 0);
   g.save(); rrPath(g, mx0, my0, tw0, total, 14); g.fillStyle = sf; g.fill(); g.clip();
   g.fillStyle = hd; g.fillRect(mx0, my0, nmW, hH); T(g, 'Ngành hàng', mx0 + 16, my0 + hH / 2, 14, 700, '#fff');
   { const lw = tw(g, 'Ngành hàng', 14, 700), bw = tw(g, P, 12, 700) + 16; rrPath(g, mx0 + 16 + lw + 10, my0 + hH / 2 - 10, bw, 20, 10); g.fillStyle = 'rgba(255,255,255,.2)'; g.fill(); T(g, P, mx0 + 16 + lw + 10 + bw / 2, my0 + hH / 2, 12, 700, '#fff', 'center'); }
-  const heads = list.map(x => ({ nm: x.s.name, ok: okOf(x.s), c: PAL[x.i % PAL.length] })).concat(multi ? [{ nm: 'Trung bình', ok: d.okAll, c: [hd, hd] }] : []);
+  const heads = list.map(x => ({ nm: x.s.name, ok: okOf(x.s), c: PAL[x.i % PAL.length] }));
   heads.forEach((hh, j) => {
     const sx = mx0 + nmW + j * colW, nw = tw(g, hh.nm, 14, 700), ot = hh.ok + '/' + P, ow = tw(g, ot, 12, 700) + 16, st = sx + colW / 2 - (nw + 8 + ow) / 2;
     const hg = g.createLinearGradient(sx, 0, sx + colW, 0); hg.addColorStop(0, hh.c[0]); hg.addColorStop(1, hh.c[1]); g.fillStyle = hg; g.fillRect(sx, my0, colW, hH);
@@ -1277,11 +1279,12 @@ function drawTH1(g, W, d) {
   d.programs.forEach((pn, k) => {
     const h = rh[k];
     heads.forEach((hh, j) => { if (j % 2) { g.fillStyle = 'rgba(100,116,150,.07)'; g.fillRect(mx0 + nmW + j * colW, ry, colW, h); } });
+    if (k < TOPN) { g.fillStyle = 'rgba(245,185,66,.15)'; g.fillRect(mx0, ry, tw0, h); g.fillStyle = '#f0b44c'; g.fillRect(mx0, ry, 3, h); }
     g.fillStyle = ln; g.fillRect(mx0, ry + h - 1, tw0, 1);
     g.lineWidth = 1; g.strokeStyle = mu; g.beginPath(); g.arc(mx0 + 26, ry + h / 2, 10, 0, Math.PI * 2); g.stroke(); T(g, k + 1, mx0 + 26, ry + h / 2, 11, 600, mu, 'center');
     lines[k].forEach((l, li) => T(g, l, mx0 + 46, ry + h / 2 + (li - (lines[k].length - 1) / 2) * 19, 14, 600, tx));
-    const vals = list.map(x => x.s.pcts[k]).concat(multi ? [d.avgs[k]] : []);
-    vals.forEach((p, j) => { const cxm = mx0 + nmW + (j + .5) * colW; if (p == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, Math.round(p * 100) + '%', cxm, ry + h / 2, 14, 700, pColor(p), 'center'); });
+    const vals = list.map(x => x.s.pcts[k]);
+    vals.forEach((p, j) => { const cxm = mx0 + nmW + (j + .5) * colW; if (p == null) T(g, '-', cxm, ry + h / 2, 14, 400, mu, 'center'); else T(g, pf(p), cxm, ry + h / 2, 14, 700, pColor(p), 'center'); });
     ry += h;
   });
   list.forEach((x, j) => { g.fillStyle = PAL[x.i % PAL.length][1]; g.fillRect(mx0 + nmW + j * colW - 1, my0, 2, total); });
