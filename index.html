@@ -308,7 +308,8 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
       const find = k => l.words.find(w => C.norm(w.text) === k);
       const thuc = find('thuc'), hien = find('hien'), target = find('target');
       if (thuc && target) {
-        return { yc: l.yc, th: { x0: thuc.x0, x1: (hien || thuc).x1 }, tg: { x0: target.x0, x1: target.x1 }, y1: l.y1 };
+        const hang = find('hang');
+        return { yc: l.yc, th: { x0: thuc.x0, x1: (hien || thuc).x1 }, tg: { x0: target.x0, x1: target.x1 }, hang: hang ? hang.x0 : null, y1: l.y1 };
       }
     }
     return null;
@@ -379,7 +380,11 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
       const loai = /^s\s*[lt]$|^ss?l$/i.test(last) ? 'SL' : 'DT';
       const numWords = l.words.filter(w => w.x0 >= nameRight && isNumTok(w.text));
       const pcts = l.words.filter(w => w.x0 >= nameRight && /%$/.test(w.text));
-      rows.push({ idx: m.idx, score: m.score, rawName, yc: l.yc, loai, numWords, pcts });
+      const rl = header.hang != null ? header.hang - 12 : null;
+      const candW = l.words.filter(w => w.x0 >= header.tg.x1 + 120 && (rl == null || w.x0 < rl - 20) && /\d/.test(w.text));
+      const bigTok = candW.length ? candW[candW.length - 1].text : null;
+      const noTarget = /chuacotarget|cotarget/.test(C.norm(l.words.map(w => w.text).join(''))) || l.words.some(w => w.x0 > header.tg.x1 + 50 && C.norm(w.text) === 'target');
+      rows.push({ idx: m.idx, score: m.score, rawName, yc: l.yc, loai, numWords, pcts, bigTok, noTarget });
     });
     const bestBy = {};
     rows.forEach(r => { if (!bestBy[r.idx] || r.score > bestBy[r.idx].score) bestBy[r.idx] = r; });
@@ -427,26 +432,70 @@ details.card>summary{cursor:pointer;font-weight:700;color:var(--mut)}
     return { mode: mode, store: mStore ? mStore[1] : '', time: mTime ? mTime[1] + ' ' + mTime[2] : '' };
   };
 
+  // Token % dự kiến có thể bị OCR kèm rác ("114.5%.-", "124.55...", "19612", "129.792.301"): sinh các cách đọc có thể
+  C.bigCands = function (tok) {
+    if (!tok) return [];
+    let t = String(tok).replace(/[^\d.,%]/g, '').replace(/,(?=\d{3}(\D|$))/g, '');
+    t = t.replace(/,/g, '.');
+    const out = [], add = v => { if (isFinite(v) && v >= 0 && out.indexOf(v) < 0) out.push(v); };
+    let m = t.match(/^(\d{1,4})\.(\d)(?:\d?%|%|$|\.|\d)/);
+    if (m) add(parseFloat(m[1] + '.' + m[2]));
+    if (m = t.match(/^(\d{1,4})\.(\d{2})%/)) add(parseFloat(m[1] + '.' + m[2]));
+    if (m = t.match(/^(\d{1,4})%/)) add(parseFloat(m[1]));
+    if (m = t.match(/^(\d{2,5})%/)) add(parseFloat(m[1].slice(0, -1) + '.' + m[1].slice(-1)));   // 577% → 57.7%
+    if (/^\d{2,9}$/.test(t)) {                                           // chỉ còn chuỗi số: thử chèn dấu thập phân
+      if (t.length <= 6) { add(parseFloat(t)); add(parseFloat(t.slice(0, -1) + '.' + t.slice(-1))); }
+      if (t.length >= 4) { add(parseFloat(t.slice(0, 3) + '.' + t[3])); add(parseFloat(t.slice(0, 2) + '.' + t[2])); }
+    }
+    return out;
+  };
+
   // Kiểm tra chéo từng hàng -> r.flag: 'ok' | 'warn' | 'na'
   C.crossCheck = function (rows, mode) {
     const med = a => { const b = a.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
     let k = null;
-    if (mode === 'LUY_KE') k = med(rows.filter(r => r.th > 0 && r.tg > 0 && r.big > 0).map(r => r.big / (r.th / r.tg * 100)));
+    if (mode === 'LUY_KE') k = med(rows.filter(r => r.th > 0 && r.tg > 0 && r.big > 0 && r.bigClean).map(r => r.big / (r.th / r.tg * 100)));
+    if (mode === 'LUY_KE' && k != null) rows.forEach(r => {           // dòng chưa có % sạch: chọn cách đọc khớp với hệ số k
+      if (r.big != null && r.bigClean) return;
+      if (!(r.th > 0 && r.tg > 0)) return;
+      const calc0 = r.th / r.tg * 100;
+      const hit = C.bigCands(r.bigTok).filter(v => v > 0 && Math.abs(v / calc0 - k) / k <= 0.05);
+      if (hit.length) { r.big = hit[0]; r.bigClean = true; }
+    });
     rows.forEach(r => {
       r.flag = 'na'; r.note = '';
+      if (r.loai === 'SL' && r.numWords && r.numWords.length >= 2) {          // số lượng (nguyên): lượt 1 đọc chắc hơn lượt dải cột (dễ dính ký tự thừa: 3 → 30)
+        const ws = r.numWords.slice().sort((p, q) => p.x0 - q.x0).filter(w => /^\d{1,5}$/.test(String(w.text).trim()));
+        if (ws.length >= 2) { const t1 = parseInt(ws[0].text, 10), t2 = parseInt(ws[1].text, 10); if (t1 === r.th && r.tg === t2 * 10) r.tg = t2; }
+      }
+      if ((r.noTarget || (r.tg == null && r.bigTok == null && r.th != null && r.th > 0)) && r.tg == null && r.th != null) { r.flag = 'na'; r.note = 'chưa có target'; return; }
       if (r.th == null || r.tg == null) { r.flag = 'warn'; r.note = 'thiếu số'; return; }
       if (!(r.tg > 0)) { r.note = 'target = 0'; return; }
       const calc = r.th / r.tg * 100;
       r.calc = calc;
-      if (r.th === 0 && (r.big == null || r.big === 0)) { r.flag = 'ok'; return; }
+      if (r.th === 0 && (r.big == null || r.big === 0)) { r.big = 0; r.flag = 'ok'; return; }
       if (r.big == null) { r.flag = 'warn'; r.note = 'không đọc được %'; return; }
       if (mode === 'REALTIME') {
         const ok = Math.abs(calc - r.big) <= Math.max(1, Math.abs(r.big) * 0.03);
         r.flag = ok ? 'ok' : 'warn'; if (!ok) r.note = 'tính lại ' + calc.toFixed(1) + '% ≠ ' + r.big + '%';
       } else {
         if (k == null || !(calc > 0)) return;
-        let ok = Math.abs(r.big / calc - k) / k <= 0.05;
-        if (!ok && r.big >= 100 && Math.abs(r.big / 10 / calc - k) / k <= 0.05) { r.big = r.big / 10; ok = true; } // OCR làm mất dấu thập phân (651 → 65.1)
+        const fits = (big, th, tg, tolr) => { const c2 = th / tg * 100; return c2 > 0 && big > 0 && Math.abs(big / c2 - k) / k <= tolr; };
+        let ok = fits(r.big, r.th, r.tg, 0.05);
+        if (!ok && r.big > 0) {
+          // Thử lần lượt các giả thuyết (mỗi cách đều phải khớp hệ số k): OCR mất dấu thập phân của %, đọc nhầm số ở THỰC HIỆN/TARGET
+          const bigs = [r.big, r.big / 10];
+          const alt = (r.numWords || []).map(w => C.fixNumber(w.text, r.loai)).filter(v => v != null && v > 0);
+          const tries = [];
+          bigs.forEach(bg => {
+            tries.push([bg, r.th, r.tg]);
+            alt.forEach(v => { tries.push([bg, v, r.tg]); tries.push([bg, r.th, v]); });
+          });
+          bigs.forEach(bg => [.1, 10].forEach(m => { tries.push([bg, r.th * m, r.tg]); tries.push([bg, r.th, r.tg * m]); }));
+          for (const t of tries) {
+            if (fits(t[0], t[1], t[2], t === tries[0] ? 0.05 : 0.03)) { r.big = t[0]; r.th = Math.round(t[1] * 100) / 100; r.tg = Math.round(t[2] * 100) / 100; r.calc = r.th / r.tg * 100; ok = true; break; }
+          }
+        }
         r.flag = ok ? 'ok' : 'warn'; if (!ok) r.note = '% dự kiến lệch so với các dòng khác';
       }
     });
@@ -560,7 +609,8 @@ async function processFile(file, programs) {
     r.th = sTh.has(r) ? C.fixNumber(sTh.get(r), r.loai) : null;
     r.tg = sTg.has(r) ? C.fixNumber(sTg.get(r), r.loai) : null;
     const big = r.pcts.length ? r.pcts[r.pcts.length - 1].text : null;
-    r.big = big ? parseFloat(big.replace('%', '').replace(',', '')) : null;
+    r.bigClean = !!big && /^\d{1,4}([.,]\d{1,2})?%$/.test(big.replace(/,(?=\d{3}\D)/g, ''));
+    r.big = r.bigClean ? parseFloat(big.replace('%', '').replace(',', '')) : null;
   });
   const k = C.crossCheck(an.rows, meta.mode);
   tm.total = performance.now() - T0;
@@ -1090,8 +1140,16 @@ async function handleFile(f) {
     if (!bad) { await sendOcr(ocr); return; }
     if (NOG) { log('i', f.name + ' · có dòng nghi sai, chờ bạn kiểm tra (đã tắt Gemini)'); if (await reviewOcr(ocr, f)) await sendOcr(ocr); else log('i', f.name + ' · đã bỏ qua'); return; }
     log('i', f.name + ' · có dòng nghi sai, đọc lại bằng Gemini');
-    try { await viaGemini(f, 'thi-dua-' + f.name); return; }
-    catch (e) { throw Object.assign(new Error(f.name + ': có dòng nghi sai và Gemini không đọc lại được (' + (e.message || e) + ').'), { action: { label: 'Vẫn gửi kết quả đã đọc trên máy', fn: () => sendOcr(ocr).then(afterSend, er => toast(er.message || String(er))) } }); }
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    for (let k = 0; k < 2; k++) {
+      try { await viaGemini(f, 'thi-dua-' + f.name); return; }
+      catch (e) {
+        if (k === 0) { log('i', f.name + ' · Gemini chưa đọc được (' + (e.message || e) + '), thử lại sau 20 giây'); await wait(20000); continue; }
+        log('i', f.name + ' · Gemini không đọc lại được, mời bạn kiểm tra tay các dòng nghi sai');
+        if (await reviewOcr(ocr, f)) await sendOcr(ocr); else log('i', f.name + ' · đã bỏ qua');
+        return;
+      }
+    }
   }
   if (NOG && !notTd) throw new Error(f.name + ': OCR trên máy không đọc được ảnh Thi đua này và Gemini đang tắt.');
   await viaGemini(f);
